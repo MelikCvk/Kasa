@@ -16,17 +16,17 @@ const add = async (type, title, label) => { await B('Yeni').click(); await p.get
 const types = await (async () => { await B('Yeni').click(); return p.getByLabel('Tür').locator('option').allTextContents(); })(); assert.equal(types.length, 16);
 await add('Sunucu / SSH', 'VPS <img src=x onerror=alert(1)>', 'Parola'); await add('Kredi kartı', 'Kartım', 'Kart numarası'); await add('Sosyal medya', 'Instagram', 'Parola');
 const raw = await idb(p) + await p.evaluate(() => JSON.stringify(localStorage)); assert(raw.length > 4000); for (const s of [SECRET, 'VPS', 'Instagram', M1, rec1]) assert(!raw.includes(s)); ok('depoda düz metin yok');
-await B('Kopyala').first().click(); assert.equal(await p.evaluate(() => navigator.clipboard.readText()), SECRET); ok('kopyalama');
+await B('Kopyala: Parola').click(); assert.equal(await p.evaluate(() => navigator.clipboard.readText()), SECRET); ok('kopyalama');
 fs.mkdirSync('shots', { recursive: true }); await p.screenshot({ path: 'shots/ana.png' });
-await p.getByRole('button', { name: /Güvenlik kontrolü/ }).click(); await p.getByText('Tekrar kullanılan parola: 2').waitFor(); ok('tekrar eden parola bulundu');
+await p.getByRole('button', { name: /Güvenlik kontrolü/ }).click(); await p.getByText('Tekrar kullanılan parola (2)').waitFor(); ok('tekrar eden parola bulundu');
 fs.writeFileSync(dir + '/g.csv', 'name,url,username,password,note\nsite,https://a.com,ben,"a,""b",\nsite,https://a.com,ben,"a,""b",\n');
-await p.getByRole('button', { name: /Ayarlar ve yedek/ }).click();
+await p.getByRole('button', { name: 'Ayarlar ve yedek' }).click();
 let fc = p.waitForEvent('filechooser'); await B('CSV seç').click(); await (await fc).setFiles(dir + '/g.csv'); await p.getByText('1 kayıt aktarıldı').waitFor(); ok('CSV aktarma, tekrar atlandı');
 const dl = p.waitForEvent('download'); await B('Yedek indir').click(); await (await dl).saveAs(dir + '/y.kasa'); assert(!fs.readFileSync(dir + '/y.kasa', 'utf8').includes(SECRET)); ok('şifreli yedek');
 await p.screenshot({ path: 'shots/ayar.png' });
 await B('Kilitle').click(); await unlock('yanlis-parola-deneme'); await p.getByText('Parola yanlış.').waitFor({ timeout: 20000 }); ok('yanlış parola reddedildi');
 const t = await unlock(M1); await B('Yeni').waitFor(); ok(`doğru parola açtı (${Date.now() - t} ms)`); assert.equal(await p.locator('.item').count(), 4);
-await p.getByRole('button', { name: /Ayarlar ve yedek/ }).click(); await p.getByLabel('Mevcut ana parola').fill(M1); await B('Devam et').click(); await p.getByRole('heading', { name: 'Yeni ana parola' }).waitFor(); await pws(M2); await B('Parolayı değiştir').click(); const rec2 = await conf(); assert.notEqual(rec1, rec2);
+await p.getByRole('button', { name: 'Ayarlar ve yedek' }).click(); await p.getByLabel('Mevcut ana parola').fill(M1); await B('Devam et').click(); await p.getByRole('heading', { name: 'Yeni ana parola' }).waitFor(); await pws(M2); await B('Parolayı değiştir').click(); const rec2 = await conf(); assert.notEqual(rec1, rec2);
 await B('Kilitle').click(); await unlock(M1); await p.getByText('Parola yanlış.').waitFor(); await unlock(rec1); await p.getByText('Parola yanlış.').waitFor(); ok('eski parola ve eski kurtarma anahtarı geçersiz');
 await unlock(rec2.toLowerCase()); await p.getByText('Yeni ana parola belirle').waitFor(); await pws(M1); await B('Parolayı değiştir').click(); await conf(); assert.equal(await p.locator('.item').count(), 4); ok('kurtarma anahtarıyla açıldı');
 { const v = JSON.parse(await idb(p)), x = v.data.ct; v.data.ct = (x[0] === 'A' ? 'B' : 'A') + x.slice(1); await idb(p, 'put', v); }

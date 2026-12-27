@@ -34,10 +34,28 @@ function h(tag, props = {}, ...kids) {
 }
 const btn = (t, f, c = '') => h('button', { type: 'button', className: c, onclick: f }, t);
 let tt; function toast(m) { toastEl.textContent = m; toastEl.hidden = false; clearTimeout(tt); tt = setTimeout(() => toastEl.hidden = true, 4000); }
+const IC = { musteri: 'users', giris: 'globe', eposta: 'mail', sosyal: 'share-2', google: 'cloud', api: 'key-round', sunucu: 'server', db: 'database', hosting: 'link', kart: 'credit-card', banka: 'landmark', kripto: 'wallet', wifi: 'wifi', lisans: 'badge-check', kimlik: 'id-card', not: 'sticky-note', hepsi: 'vault', takip: 'house', ayar: 'settings', denetim: 'shield-check', cop: 'trash-2' };
+function svg(tag, attrs, ...kids) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; }
+const icon = n => svg('svg', { viewBox: '0 0 24 24', class: 'ic', 'aria-hidden': 'true' }, ...ICONS[n].map(([t, a]) => svg(t, a)));
+const ibtn = (label, ic, f, c = '') => h('button', { type: 'button', className: 'ib ' + c, 'aria-label': label, title: label, onclick: f }, icon(ic));
+const tbtn = (t, ic, f, c = '') => h('button', { type: 'button', className: c, onclick: f }, icon(ic), t);
+const mark = () => svg('svg', { viewBox: '0 0 100 100', class: 'mark', 'aria-hidden': 'true' },
+  svg('circle', { cx: 50, cy: 50, r: 46, class: 'm1' }), ...Array.from({ length: 24 }, (_, n) => svg('path', { d: n % 6 ? 'M50 9v5' : 'M50 9v9', class: 'm2', transform: `rotate(${n * 15} 50 50)` })),
+  svg('circle', { cx: 50, cy: 50, r: 24, class: 'm3' }), ...[0, 120, 240].map(r => svg('path', { d: 'M50 50V20', class: 'm4', transform: `rotate(${r} 50 50)` })), svg('circle', { cx: 50, cy: 50, r: 7, class: 'm5' }));
+function ask(title, text, yes, bad) { // tarayıcının kendi onay kutusu yerine
+  return new Promise(res => {
+    const d = h('dialog', { 'aria-label': title, onclose: () => { d.remove(); res(d.returnValue === 'y'); } }, h('h2', {}, title), h('p', {}, text),
+      h('div', { className: 'row' }, btn('Vazgeç', () => d.close('')), btn(yes, () => d.close('y'), bad ? 'main bad' : 'main')));
+    document.body.append(d); d.showModal();
+  });
+}
 const secretIn = (props = {}) => h('input', { type: 'password', autocomplete: 'off', spellcheck: false, ...props });
+function eye(set) {
+  let on = false; const b = ibtn('Göster', 'eye', () => b.flip(!on));
+  b.flip = v => { on = v; set(on); b.replaceChildren(icon(on ? 'eye-off' : 'eye')); b.ariaLabel = b.title = on ? 'Gizle' : 'Göster'; }; return b;
+}
 function withShow(i) {
-  const b = btn('Göster', () => { const x = i.type === 'password'; i.type = x ? 'text' : 'password'; b.textContent = x ? 'Gizle' : 'Göster'; });
-  return h('div', { className: 'in' }, i, b);
+  const b = eye(on => { i.type = on ? 'text' : 'password'; }), w = h('div', { className: 'in' }, i, b); w.eye = b; return w;
 }
 
 // --- Tarih ve ücret ---
@@ -136,7 +154,11 @@ async function copy(v) {
 addEventListener('focus', () => { if (clipDirty) { clearTimeout(clipTimer); clipTimer = setTimeout(clearClip, 15000); } });
 
 // --- Giriş ekranları ---
-function gate(...kids) { root.replaceChildren(h('main', { className: 'gate' }, kids)); root.querySelector('input')?.focus(); }
+function gate(...kids) { paint(false); root.replaceChildren(h('main', { className: 'gate' }, mark(), kids)); root.querySelector('input')?.focus(); }
+function paint(deep) { // koyu kilit ekranı ve telefonun üst çubuğu
+  document.body.classList.toggle('deep', deep);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = deep ? '#0b2f3a' : matchMedia('(prefers-color-scheme:dark)').matches ? '#101617' : '#f3f4f2';
+}
 function form(kids, label, submit) {
   const err = h('p', { className: 'err', role: 'alert' }), b = h('button', { className: 'main' }, label);
   return h('form', { onsubmit: async e => {
@@ -174,7 +196,7 @@ function showRecovery(r, data) {
       await store(r.vault); navigator.storage?.persist?.(); enter(r.vault, r.dek, data);
     }));
 }
-function enter(vault, dek, data) { S = { vault, dek, data, cat: 'hepsi', sel: null, q: '' }; last = Date.now(); shell();
+function enter(vault, dek, data) { S = { vault, dek, data, cat: small.matches && data.items.some(i => i.type === 'musteri') ? 'takip' : 'hepsi', sel: null, q: '' }; last = Date.now(); shell();
   if ((data.trash || []).some(x => !left30(x.del))) commit(d => d).catch(e => toast(e.message)); }
 async function afterOpen(vault, r) {
   if (r.via === 'rec') newPassword('Yeni ana parola belirle', 'Kurtarma anahtarıyla açıldı. Kasa yeni bir anahtarla baştan şifrelenecek.', 'Parolayı değiştir', r.data);
@@ -186,10 +208,11 @@ function welcome() {
 }
 function unlock(vault) {
   const p = secretIn();
-  gate(h('h1', {}, 'Kasa kilitli'), form([h('label', {}, 'Ana parola', withShow(p))], 'Kilidi aç', async () => {
+  gate(h('h1', {}, 'Kasa kilitli'), h('p', { className: 'mut' }, 'Açmak için ana parolanı yaz.'), form([h('label', {}, 'Ana parola', withShow(p))], 'Kilidi aç', async () => {
     vault = checkVault(await load() ?? vault); // başka sekme değiştirmiş olabilir
     const r = await openVault(vault, p.value); await afterOpen(vault, r);
   }), h('p', { className: 'mut' }, 'Parolanı unuttuysan bu alana kurtarma anahtarını yaz.'));
+  paint(true);
 }
 function readFile(accept) {
   return new Promise(res => { const i = h('input', { type: 'file', accept, onchange: async () => res(i.files[0] ? await i.files[0].text() : null) }); i.click(); });
@@ -197,7 +220,7 @@ function readFile(accept) {
 async function restore() {
   const txt = await readFile(''); if (txt == null) return;
   let v; try { v = checkVault(JSON.parse(txt)); } catch { return toast('Bu dosya geçerli bir Kasa yedeği değil.'); }
-  if (S && !confirm(`Şu anki kasadaki ${S.data.items.length} kaydın yerine yedek geçecek. Devam edilsin mi?`)) return;
+  if (S && !await ask('Yedek geri yüklensin mi?', `Şu anki kasadaki ${S.data.items.length} kaydın yerine yedek geçecek.`, 'Evet, geri yükle', true)) return;
   const p = secretIn();
   gate(h('h1', {}, 'Yedeği aç'), form([h('label', {}, 'Yedeğin ana parolası veya kurtarma anahtarı', withShow(p))], 'Geri yükle', async () => {
     const r = await openVault(v, p.value); await afterOpen(v, r);
@@ -227,55 +250,111 @@ async function merge() {
 }
 
 // --- Ana ekran ---
-let navEl, listEl, detEl, appEl, noteEl;
+const small = matchMedia('(max-width:860px)');
+let navEl, listEl, detEl, appEl, noteEl, chipEl, tabEl, dirty = false;
 function shell() {
-  navEl = h('nav', { 'aria-label': 'Kategoriler' }); listEl = h('div', { className: 'items' }); detEl = h('main', { className: 'detail' }); noteEl = h('div');
+  paint(false); history.replaceState(null, '');
+  navEl = h('nav', { className: 'side', 'aria-label': 'Bölümler' }); listEl = h('div', { className: 'items' }); detEl = h('main', { className: 'detail' }); noteEl = h('div');
+  chipEl = h('nav', { className: 'chips', 'aria-label': 'Kategoriler' }); tabEl = h('nav', { className: 'tabs', 'aria-label': 'Ana menü' });
   const q = h('input', { type: 'search', placeholder: 'Ara', 'aria-label': 'Ara', value: S.q || '', oninput: () => { S.q = q.value; drawList(); } });
   appEl = h('div', { className: 'app' }, navEl, h('div', { className: 'list' },
-    h('div', { className: 'top' }, q, btn('Yeni', () => edit(null), 'main')), noteEl, listEl), detEl);
-  root.replaceChildren(appEl); draw(); blank();
+    h('div', { className: 'bar only-m' }, h('h2', {}, 'Kayıtlar'), ibtn('Kilitle', 'lock', lock)),
+    h('div', { className: 'top' }, h('div', { className: 'find' }, icon('search'), q), tbtn('Yeni', 'plus', () => edit(null), 'main only-d')), chipEl, noteEl, listEl), detEl, tabEl);
+  root.replaceChildren(appEl); go(S.cat);
+}
+// Telefonda kayıt ayrıntısı üst üste açılan sayfadır; telefonun geri tuşu onu kapatır
+function setSub(on) {
+  appEl.classList.toggle('sub', on);
+  if (on && small.matches && !history.state?.sub) history.pushState({ sub: 1 }, '');
+}
+function closeSub() { S.sel = null; go(small.matches && ['denetim', 'cop'].includes(S.cat) ? 'ayar' : S.cat); }
+const back = () => small.matches && history.state?.sub ? history.back() : closeSub();
+addEventListener('popstate', async () => {
+  if (!S || !appEl?.isConnected || !appEl.classList.contains('sub')) return;
+  if (dirty) {
+    history.pushState({ sub: 1 }, '');
+    if (await ask('Kaydetmeden çıkılsın mı?', 'Yazdığın değişiklikler kaybolur.', 'Evet, çık', true)) { dirty = false; history.back(); }
+    return;
+  }
+  closeSub();
+});
+function go(cat) {
+  S.cat = cat; draw(); appEl.dataset.tab = cat === 'takip' ? 'takip' : ['ayar', 'denetim', 'cop'].includes(cat) ? 'ayar' : 'liste';
+  ({ ayar: settings, denetim: audit, cop: trash, takip: track, hepsi: track })[cat]?.() ?? (T[cat] && blank());
 }
 function draw() { drawNav(); drawList(); }
 function drawNav() {
-  const items = S.data.items, b = (id, t, n) => h('button', { type: 'button', 'aria-current': String(S.cat === id), className: 'm-' + id, onclick: () => {
-    S.cat = id; S.sel = null; draw(); id === 'ayar' ? settings() : id === 'denetim' ? audit() : id === 'takip' ? track() : id === 'cop' ? trash() : blank(); } }, t, h('span', {}, n ?? ''));
-  const u = due(), n = new Set([...u.over, ...u.soon, ...u.unpaid]).size;
-  navEl.replaceChildren(b('hepsi', 'Tümü', items.length), b('takip', 'Takip', n || ''), ...Object.entries(T).map(([k, t]) => b(k, t[0], items.filter(i => i.type === k).length || '')),
-    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', (S.data.trash || []).filter(x => left30(x.del)).length || ''), b('ayar', 'Ayarlar ve yedek'), btn('Kilitle', lock, 'm-kilit'));
-  noteEl.replaceChildren(...(n && S.cat === 'hepsi' ? [btn(`Takip bekleyen ${n} kayıt var`, () => { S.cat = 'takip'; draw(); track(); }, 'note')] : []), ...(S.data.dirty >= 5 ? [h('div', { className: 'note' }, `${S.data.dirty} değişiklik yedeklenmedi. Ayarlar ve yedek bölümünden yedek al.`)] : []));
+  const items = S.data.items, u = due(), n = new Set([...u.over, ...u.soon, ...u.unpaid]).size, bin = (S.data.trash || []).filter(x => left30(x.del)).length;
+  const b = (id, t, c, cur = S.cat === id) => h('button', { type: 'button', 'aria-current': String(cur), onclick: () => { S.sel = null; dirty = false; go(id); } }, icon(IC[id]), h('span', {}, t), c ? h('i', {}, c) : null);
+  const count = k => items.filter(i => i.type === k).length;
+  navEl.replaceChildren(h('div', { className: 'brand' }, mark(), 'Kasa'), b('takip', 'Takip', n), b('hepsi', 'Tümü', items.length), ...Object.entries(T).map(([k, t]) => b(k, t[0], count(k))),
+    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', bin), b('ayar', 'Ayarlar ve yedek'), tbtn('Kilitle', 'lock', lock));
+  chipEl.replaceChildren(b('hepsi', 'Tümü', items.length), ...Object.entries(T).filter(([k]) => count(k) || S.cat === k).sort((x, y) => count(y[0]) - count(x[0])).map(([k, t]) => b(k, t[0], count(k))));
+  tabEl.replaceChildren(b('takip', 'Takip', n), b('hepsi', 'Kayıtlar', 0, S.cat === 'hepsi' || !!T[S.cat]), tbtn('Yeni', 'plus', () => edit(null), 'add'), b('ayar', 'Ayarlar', 0));
+  noteEl.replaceChildren(...backupNote());
 }
+const backupNote = () => S.data.dirty >= 5 ? [h('button', { type: 'button', className: 'note', onclick: () => go('ayar') }, icon('download'), h('span', {}, `${S.data.dirty} değişiklik yedeklenmedi. Yedek al.`))] : [];
+const initials = t => t.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toLocaleUpperCase('tr');
+const face = i => h('span', { className: 'face' }, i.type === 'musteri' ? initials(i.title) : icon(IC[i.type]));
+function pill(i) {
+  const n = endOf(i) ? days(endOf(i)) : null, p = (c, t) => h('span', { className: 'pill ' + c }, t);
+  if (isOld(i)) return p('', 'Eski müşteri');
+  if (n !== null && n < 0) return p('bad', 'Süresi doldu');
+  if (i.type === 'musteri' && Number(i.f.fee) > 0 && i.f.paid !== 'Ödendi') return p('warn', 'Ödeme bekliyor');
+  if (n !== null && n <= 30) return p('warn', 'Yakında bitiyor');
+  return i.type === 'musteri' ? p('ok', 'Aktif') : null;
+}
+const row = (i, t, end) => h('button', { type: 'button', className: 'item', 'aria-current': String(S.sel === i.id), onclick: () => view(i.id) }, face(i), h('span', { className: 'txt' }, h('b', {}, i.title), h('small', {}, t)), end);
 const sub = i => isOld(i) ? 'Eski müşteri' : endOf(i) ? `${trDate(endOf(i))}, ${left(i)}` : i.f.user || i.f.host || i.f.bank || i.f.dom || i.f.ssid || i.f.url || T[i.type][0];
 function drawList() {
   const n = s => String(s).toLocaleLowerCase('tr'), q = n(S.q || '');
   const pub = i => [i.title, T[i.type][0], ...T[i.type][1].filter(f => !['pw', 'area'].includes(f[2])).map(f => i.f[f[0]] || '')].join(' ');
   const l = S.data.items.filter(i => (!T[S.cat] || i.type === S.cat) && n(pub(i)).includes(q)).sort((a, b) => a.title.localeCompare(b.title, 'tr'));
-  listEl.replaceChildren(...l.map(i => h('button', { type: 'button', className: 'item', 'aria-current': String(S.sel === i.id), onclick: () => view(i.id) }, h('b', {}, i.title), h('small', {}, sub(i)))));
-  if (!l.length) listEl.append(h('p', { className: 'empty' }, q ? 'Eşleşen kayıt yok.' : 'Burada kayıt yok. Yeni düğmesiyle ekle.'));
+  listEl.replaceChildren(...l.map(i => row(i, sub(i), pill(i))));
+  if (!l.length) listEl.append(q ? h('p', { className: 'empty' }, 'Eşleşen kayıt yok.') : empty());
 }
-function pane(open, ...kids) { appEl.classList.toggle('open', open); detEl.replaceChildren(btn('Listeye dön', () => { appEl.classList.remove('open'); }, 'back'), ...kids.flat().filter(Boolean)); detEl.scrollTop = 0; }
-const blank = () => pane(false, h('p', { className: 'mut' }, 'Soldan bir kayıt seç veya yeni bir kayıt ekle.'));
+function empty() {
+  const t = T[S.cat];
+  return h('div', { className: 'empty' }, icon(IC[t ? S.cat : 'hepsi']), h('b', {}, t ? `${t[0]} kaydı yok` : 'Kasan boş'), h('p', {}, 'Eklediğin her şey bu cihazda şifreli durur.'),
+    h('div', { className: 'row' }, t ? btn('İlk kaydı ekle', () => edit(null), 'main') : [btn('Müşteri ekle', () => edit(null, 'musteri'), 'main'), btn('Şifre ekle', () => edit(null, 'giris'))]));
+}
+// sub: telefonda geri düğmeli sayfa mı, ana sekme mi
+function pane(sub, title, actions, ...kids) {
+  dirty = false; setSub(sub);
+  detEl.replaceChildren(h('div', { className: 'bar' }, sub && ibtn('Geri', 'chevron-left', back, 'only-m'), title ? h('h2', {}, title) : h('span'), actions, !sub && h('span', { className: 'only-m' }, ibtn('Kilitle', 'lock', lock))), ...kids.flat(9).filter(Boolean));
+  detEl.scrollTop = 0;
+}
+const blank = () => pane(false, '', null, h('div', { className: 'empty' }, icon(IC[S.cat] || 'vault'), h('p', {}, 'Bir kayıt seç veya yeni bir kayıt ekle.')));
 
 function view(id) {
-  const i = S.data.items.find(x => x.id === id); S.sel = id; drawList();
+  const i = S.data.items.find(x => x.id === id), cust = i.type === 'musteri'; S.sel = id; drawList();
   const fld = (label, v, type) => {
     if (!v) return null;
+    const plain = type === 'date' || type === 'num' || Array.isArray(type);
     if (type === 'date') v = trDate(v); if (type === 'num') v = tl(v);
     const sec = type === 'pw' || type === 'area', val = h('div', { className: 'val' + (sec ? ' mono' : '') }, sec ? '••••••••••' : v);
-    const show = sec && btn('Göster', () => { const o = show.textContent === 'Göster'; val.textContent = o ? v : '••••••••••'; show.textContent = o ? 'Gizle' : 'Göster'; });
-    const call = label === 'Telefon' && btn('Ara', () => { location.href = 'tel:' + v.replace(/[^\d+]/g, ''); });
-    const link = type === 'url' && /^https?:\/\//i.test(v) && btn('Aç', () => window.open(v, '_blank', 'noopener,noreferrer'));
-    return h('div', { className: 'field' }, h('div', {}, h('div', { className: 'mut' }, label), val), show, link, call, btn('Kopyala', () => copy(v)));
+    return h('div', { className: 'field' }, h('div', {}, h('div', { className: 'mut' }, label), val), sec && eye(on => { val.textContent = on ? v : '••••••••••'; }),
+      type === 'url' && /^https?:\/\//i.test(v) && ibtn(`Aç: ${label}`, 'external-link', () => window.open(v, '_blank', 'noopener,noreferrer')), !plain && ibtn(`Kopyala: ${label}`, 'copy', () => copy(v)));
   };
-  pane(true, h('h2', {}, i.title), h('p', { className: 'mut' }, `${T[i.type][0]}, son değişiklik ${new Date(i.at).toLocaleDateString('tr-TR')}`),
-    T[i.type][1].map(([k, l, t]) => fld(l, i.f[k], t)), i.x.map(x => fld(x.l, x.v, 'pw')), fld('Not', i.note, 'area'), i.type === 'musteri' && member(i),
-    h('div', { className: 'row' }, btn('Düzenle', () => edit(i)), btn('Sil', async () => {
-      if (!confirm(`"${i.title}" çöp kutusuna taşınsın mı? 30 gün içinde geri alabilirsin.`)) return;
-      try { await commit(d => {
-        const now = Date.now(), x = d.items.find(z => z.id === id);
-        d.items = d.items.filter(z => z.id !== id); d.trash = [...(d.trash || []).filter(z => z.id !== id), { ...x, del: now }];
-        d.gone = { ...d.gone, [id]: now }; d.dirty++; return d;
-      }); S.sel = null; draw(); blank(); toast('Çöp kutusuna taşındı.'); } catch (e) { toast(e.message); }
-    }, 'bad')));
+  const shown = cust ? ['end', 'per', 'fee', 'paid', 'state'] : [];
+  const fields = [...T[i.type][1].filter(f => !shown.includes(f[0])).map(([k, l, t]) => fld(l, i.f[k], t)), ...i.x.map(x => fld(x.l, x.v, 'pw')), fld('Not', i.note, 'area')].filter(Boolean);
+  pane(true, '', tbtn('Düzenle', 'pencil', () => edit(i), 'soft'),
+    h('div', { className: 'who' }, face(i), h('div', {}, h('h2', {}, i.title), h('p', { className: 'mut' }, `${T[i.type][0]}, son değişiklik ${new Date(i.at).toLocaleDateString('tr-TR')}`), pill(i))),
+    cust && quick(i), cust && member(i), fields.length && h('section', {}, fields),
+    h('div', { className: 'row end' },
+      cust && (isOld(i) ? btn('Yeniden müşterim', () => patch(i.id, x => { x.f.state = 'Aktif'; }, 'Müşteri yeniden takipte.'))
+        : btn('Artık müşterim değil', async () => {
+          const fee = Number(i.f.fee) || 0;
+          if (await ask('Takipten çıkarılsın mı?', `"${i.title}" takip listesinden çıkar, bilgileri silinmez.` + (fee > 0 && i.f.paid !== 'Ödendi' ? ` Bekleyen ${tl(fee)} da toplamdan düşer.` : ''), 'Evet, çıkar'))
+            patch(i.id, x => { x.f.state = 'Artık müşterim değil'; }, 'Takipten çıkarıldı.'); })),
+      tbtn('Sil', 'trash-2', async () => {
+        if (!await ask('Kayıt silinsin mi?', `"${i.title}" çöp kutusuna taşınır. 30 gün içinde geri alabilirsin.`, 'Evet, sil', true)) return;
+        try { await commit(d => {
+          const now = Date.now(), x = d.items.find(z => z.id === id);
+          d.items = d.items.filter(z => z.id !== id); d.trash = [...(d.trash || []).filter(z => z.id !== id), { ...x, del: now }];
+          d.gone = { ...d.gone, [id]: now }; d.dirty++; return d;
+        }); S.sel = null; back(); toast('Çöp kutusuna taşındı.'); } catch (e) { toast(e.message); }
+      }, 'bad')));
 }
 async function patch(id, fn, msg) {
   try { await commit(d => { const i = d.items.find(x => x.id === id); fn(i); i.at = Date.now(); d.dirty++; return d; }); drawNav(); view(id); toast(msg); } catch (e) { toast(e.message); }
@@ -291,10 +370,17 @@ function waText(i) { // gönderecek bir şey yoksa null
   if (e && n <= 30) return hi + `${i.title} üyeliğiniz ${trDate(e)} tarihinde ${n < 0 ? 'sona erdi' : 'sona eriyor'}.` + (fee ? ` Yenileme ücreti ${tl(fee)}.` : '') + ' Yenilemek ister misiniz?';
   return fee && i.f.paid !== 'Ödendi' ? hi + `${i.title} için ${tl(fee)} tutarındaki ödemeniz bekleniyor. Teşekkürler.` : null;
 }
-const waBtn = i => waText(i) && btn('WhatsApp mesajı hazırla', () => {
-  const n = waNumber(i.f.tel); if (!n) return toast('Önce müşteriye geçerli bir telefon numarası ekle.');
-  window.open(`https://wa.me/${n}?text=${encodeURIComponent(waText(i))}`, '_blank', 'noopener,noreferrer');
-});
+function quick(i) {
+  const tel = i.f.tel, t = waText(i), q = (label, text, ic, f) => h('button', { type: 'button', 'aria-label': label, onclick: f }, icon(ic), text), url = /^https?:\/\//i.test(i.f.url || '') && i.f.url;
+  const all = [tel && q('Ara', 'Ara', 'phone', () => { location.href = 'tel:' + tel.replace(/[^\d+]/g, ''); }),
+    tel && q(t ? 'WhatsApp mesajı hazırla' : 'WhatsApp sohbeti aç', 'WhatsApp', 'message-circle', () => {
+      const n = waNumber(tel); if (!n) return toast('Önce müşteriye geçerli bir telefon numarası ekle.');
+      window.open(`https://wa.me/${n}` + (t ? `?text=${encodeURIComponent(t)}` : ''), '_blank', 'noopener,noreferrer');
+    }),
+    url && q('Web sitesini aç', 'Site', 'globe', () => window.open(url, '_blank', 'noopener,noreferrer')),
+    !isOld(i) && endOf(i) && days(endOf(i)) >= 0 && q('Takvime hatırlatma ekle', 'Hatırlat', 'calendar-plus', () => remind(i))].filter(Boolean);
+  return all.length ? h('div', { className: 'quick' }, all) : null;
+}
 // Takvim buluta gidebilir: müşteri adı bilerek yazılmaz
 async function remind(i) {
   const e = endOf(i), week = new Date(Date.parse(e) - 7 * 864e5).toISOString().slice(0, 10);
@@ -314,63 +400,69 @@ async function remind(i) {
 function trash() {
   const l = (S.data.trash || []).filter(x => left30(x.del)).sort((a, b) => b.del - a.del);
   const act = async (fn, msg) => { try { await commit(fn); draw(); trash(); toast(msg); } catch (e) { toast(e.message); } };
-  pane(true, h('h2', {}, 'Çöp kutusu'), h('p', { className: 'mut' }, l.length ? 'Silinen kayıtlar 30 gün burada durur, sonra tamamen silinir.' : 'Çöp kutusu boş.'),
-    l.map(x => h('div', { className: 'field' }, h('div', {}, h('b', {}, x.title), h('div', { className: 'mut' }, `${T[x.type][0]}, ${Math.ceil(30 - (Date.now() - x.del) / 864e5)} gün sonra silinecek`)),
+  pane(true, 'Çöp kutusu', null, h('p', { className: 'mut' }, l.length ? 'Silinen kayıtlar 30 gün burada durur, sonra tamamen silinir.' : 'Çöp kutusu boş.'),
+    l.length > 0 && h('section', {}, l.map(x => h('div', { className: 'field bin' }, h('div', {}, h('b', {}, x.title), h('div', { className: 'mut' }, `${T[x.type][0]}, ${Math.ceil(30 - (Date.now() - x.del) / 864e5)} gün sonra silinecek`)),
       btn('Geri al', () => act(d => {
         const { del, ...it } = d.trash.find(z => z.id === x.id); it.at = Math.max(Date.now(), del + 1);
         d.items.push(it); d.trash = d.trash.filter(z => z.id !== x.id); delete d.gone?.[x.id]; d.dirty++; return d;
       }, 'Geri alındı.')),
-      btn('Tamamen sil', () => { if (confirm(`"${x.title}" tamamen silinsin mi? Geri alınamaz.`)) act(d => {
+      btn('Tamamen sil', async () => { if (await ask('Tamamen silinsin mi?', `"${x.title}" kalıcı olarak silinir, geri alınamaz.`, 'Evet, tamamen sil', true)) act(d => {
         d.trash = d.trash.filter(z => z.id !== x.id); d.wiped = { ...d.wiped, [x.id]: Date.now() }; d.dirty++; return d;
-      }, 'Tamamen silindi.'); }, 'bad'))));
+      }, 'Tamamen silindi.'); }, 'bad')))));
 }
 function member(i) {
-  const m = PERIOD[i.f.per], next = m && ISO.test(i.f.end || '') && addMonths(i.f.end, m), fee = Number(i.f.fee) || 0;
-  return h('section', {}, h('h3', {}, 'Üyelik ve ödeme'),
-    h('p', { className: 'mut' }, endOf(i) ? `Bitiş ${trDate(i.f.end)}, ${left(i)}.` : 'Bitiş tarihi girilmemiş.'),
+  const m = PERIOD[i.f.per], e = endOf(i), next = m && e && addMonths(e, m), fee = Number(i.f.fee) || 0, start = m && e ? addMonths(e, -m) : i.f.start;
+  const used = e && ISO.test(start || '') && start < e ? Math.min(100, Math.max(0, 100 * -days(start) / (days(e) - days(start)))) : null;
+  const fill = h('div'); if (used !== null) fill.style.width = used + '%';
+  return h('section', { className: 'mem' },
+    h('div', { className: 'fee' }, h('b', {}, fee ? tl(fee) : 'Ücret girilmedi'), h('span', { className: 'mut' }, i.f.per || '')),
+    h('p', {}, e ? `Bitiş ${trDate(e)}, ${left(i)}` : 'Bitiş tarihi girilmedi'),
+    used !== null && !isOld(i) && h('div', { className: 'meter' + (days(e) < 0 ? ' bad' : days(e) <= 30 ? ' warn' : ''), 'aria-hidden': 'true' }, fill),
     h('div', { className: 'row' },
       fee > 0 && i.f.paid !== 'Ödendi' && btn(`${tl(fee)} ödeme alındı`, () => patch(i.id, x => { x.f.paid = 'Ödendi'; (x.pay ||= []).push({ d: today(), n: fee }); }, 'Ödeme işlendi.'), 'main'),
-      !isOld(i) && next && btn(`${trDate(next)} tarihine uzat`, () => patch(i.id, x => { x.f.end = next; x.f.paid = 'Bekliyor'; }, 'Süre uzatıldı, yeni dönemin ödemesi bekleniyor. Takvime yeni hatırlatma ekle.')),
-      waBtn(i), !isOld(i) && endOf(i) && days(endOf(i)) >= 0 && btn('Takvime hatırlatma ekle', () => remind(i)),
-      isOld(i) ? btn('Yeniden müşterim', () => patch(i.id, x => { x.f.state = 'Aktif'; }, 'Müşteri yeniden takipte.'))
-        : btn('Artık müşterim değil', () => {
-          if (confirm(`"${i.title}" takipten çıkarılsın mı? Bilgileri silinmez.` + (fee > 0 && i.f.paid !== 'Ödendi' ? ` Bekleyen ${tl(fee)} da takip toplamından çıkar.` : '')))
-            patch(i.id, x => { x.f.state = 'Artık müşterim değil'; }, 'Takipten çıkarıldı.'); })),
-    (i.pay || []).map((q, n) => h('div', { className: 'field' }, h('div', {}, `${trDate(q.d)}: ${tl(q.n)}`), btn('Kaldır', () => {
-      if (confirm(`${trDate(q.d)} tarihli ${tl(q.n)} ödeme kaydı silinsin mi?`)) patch(i.id, x => { x.pay.splice(n, 1); x.f.paid = 'Bekliyor'; }, 'Ödeme kaydı silindi, durum Bekliyor yapıldı.'); }))).reverse());
+      !isOld(i) && next && btn(`${trDate(next)} tarihine uzat`, () => patch(i.id, x => { x.f.end = next; x.f.paid = 'Bekliyor'; }, 'Süre uzatıldı, yeni dönemin ödemesi bekleniyor. Takvime yeni hatırlatma ekle.'), 'soft')),
+    (i.pay || []).length > 0 && h('h3', {}, 'Alınan ödemeler'),
+    (i.pay || []).map((q, n) => h('div', { className: 'field' }, h('div', {}, `${trDate(q.d)}: ${tl(q.n)}`), ibtn('Ödemeyi kaldır', 'x', async () => {
+      if (await ask('Ödeme kaydı silinsin mi?', `${trDate(q.d)} tarihli ${tl(q.n)} silinir ve durum "Bekliyor" olur.`, 'Evet, sil', true)) patch(i.id, x => { x.pay.splice(n, 1); x.f.paid = 'Bekliyor'; }, 'Ödeme kaydı silindi.'); }))).reverse());
 }
 function track() {
   const u = due(), y = today().slice(0, 4), got = S.data.items.flatMap(i => i.pay || []).filter(q => q.d.startsWith(y)).reduce((a, q) => a + q.n, 0);
-  const row = (i, t) => h('button', { type: 'button', className: 'item', onclick: () => view(i.id) }, h('b', {}, i.title), h('small', {}, t));
-  const sec = (t, l, f) => h('section', {}, h('h3', {}, `${t}: ${l.length}`), l.map(i => row(i, f(i))));
-  pane(true, h('h2', {}, 'Takip'), h('p', {}, `Bekleyen ödeme: ${tl(u.unpaid.reduce((a, i) => a + Number(i.f.fee), 0))}`), h('p', {}, `${y} yılında alınan: ${tl(got)}`),
-    sec('Süresi dolan', u.over, sub), sec('30 gün içinde dolacak', u.soon, sub), sec('Ödeme bekleyen', u.unpaid, i => tl(i.f.fee)));
+  const active = S.data.items.filter(i => i.type === 'musteri' && !isOld(i)).length;
+  const sec = (t, l, f, end = () => null) => l.length > 0 && h('section', { className: 'rows' }, h('h3', {}, `${t} (${l.length})`), l.map(i => row(i, f(i), end(i))));
+  pane(false, 'Takip', null, h('div', { className: 'hero' }, h('span', {}, 'Bekleyen ödeme'), h('strong', {}, tl(u.unpaid.reduce((a, i) => a + Number(i.f.fee), 0))),
+      h('div', {}, h('p', {}, h('b', {}, tl(got)), `${y} yılında alınan`), h('p', {}, h('b', {}, active), 'aktif müşteri'))),
+    small.matches && backupNote(),
+    sec('Süresi dolan', u.over, sub), sec('30 gün içinde dolacak', u.soon, sub), sec('Ödeme bekleyen', u.unpaid, i => i.f.pack || i.f.per || '', i => h('b', { className: 'sum' }, tl(i.f.fee))),
+    !active ? h('div', { className: 'empty' }, icon('users'), h('b', {}, 'Henüz müşteri yok'), h('p', {}, 'Müşteri ekle, bitiş tarihini ve ödemesini buradan izle.'), h('div', { className: 'row' }, btn('Müşteri ekle', () => edit(null, 'musteri'), 'main')))
+      : !u.over.length && !u.soon.length && !u.unpaid.length && h('div', { className: 'empty' }, icon('check'), h('b', {}, 'Bekleyen iş yok'), h('p', {}, '30 gün içinde biten üyelik veya bekleyen ödeme görünmüyor.')));
 }
-function edit(item) {
-  let type = item?.type || (T[S.cat] ? S.cat : 'giris');
+function edit(item, want) {
+  let type = item?.type || want || (T[S.cat] ? S.cat : S.cat === 'takip' && small.matches ? 'musteri' : 'giris');
+  const HEAD = { who: 'İletişim', pack: 'Üyelik ve ödeme', admin: 'Giriş bilgileri' };
   const vals = { ...(item?.f || {}) }, extra = structuredClone(item?.x || []);
   const title = h('input', { value: item?.title || '', autocomplete: 'off' }), note = h('textarea', { value: item?.note || '' });
-  const box = h('div'), xbox = h('div');
+  const box = h('div', { className: 'grid' }), xbox = h('div');
   const area = (v, on) => { const t = h('textarea', { value: v, spellcheck: false, className: 'mono masked', oninput: () => on(t.value), onfocus: () => t.classList.remove('masked'), onblur: () => t.classList.add('masked') }); return t; };
-  const fields = () => box.replaceChildren(...T[type][1].map(([k, l, t]) => {
+  const fields = () => box.replaceChildren(...T[type][1].flatMap(f => type === 'musteri' && HEAD[f[0]] ? [h('h3', {}, HEAD[f[0]]), one(f)] : [one(f)]));
+  const one = ([k, l, t]) => {
     const on = v => vals[k] = v;
     if (t === 'area') return h('label', {}, l, area(vals[k] || '', on));
-    if (Array.isArray(t)) { vals[k] ||= t[0]; return h('label', {}, l, h('select', { onchange: e => on(e.target.value) }, t.map(o => h('option', { value: o, selected: o === vals[k] }, o)))); }
+    if (Array.isArray(t)) { vals[k] ||= t[0]; return h('label', { className: 'half' }, l, h('select', { onchange: e => on(e.target.value) }, t.map(o => h('option', { value: o, selected: o === vals[k] }, o)))); }
     const i = (t === 'pw' ? secretIn : p => h('input', { autocomplete: 'off', ...p }))({ ...(t === 'date' && (!vals[k] || ISO.test(vals[k])) ? { type: 'date' } : t === 'num' ? { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' } : {}), value: vals[k] || '', oninput: () => on(i.value) });
-    if (t !== 'pw') return h('label', {}, l, i);
+    if (t !== 'pw') return h('label', { className: t === 'date' && type === 'musteri' ? 'half' : '' }, l, i);
     const w = withShow(i);
-    if (['pass', 'admin', 'phrase'].includes(k)) w.append(btn('Üret', () => { i.value = genPassword(20, true); on(i.value); i.type = 'text'; w.children[1].textContent = 'Gizle'; }));
+    if (['pass', 'admin', 'phrase'].includes(k)) w.append(btn('Üret', () => { i.value = genPassword(20, true); on(i.value); w.eye.flip(true); dirty = true; }));
     return h('label', {}, l, w);
-  }));
+  };
   const extras = () => xbox.replaceChildren(...extra.map((x, n) => {
     const a = h('input', { value: x.l, placeholder: 'Alan adı', 'aria-label': 'Alan adı', oninput: () => x.l = a.value }), b = secretIn({ value: x.v, placeholder: 'Değer', 'aria-label': 'Değer', oninput: () => x.v = b.value });
     return h('div', { className: 'row' }, a, withShow(b), btn('Kaldır', () => { extra.splice(n, 1); extras(); }));
   }));
   const sel = h('select', { onchange: () => { for (const [k, , t] of T[type][1]) if (Array.isArray(t) && !item?.f[k]) delete vals[k]; type = sel.value; fields(); } }, Object.entries(T).map(([k, t]) => h('option', { value: k, selected: k === type }, t[0])));
   fields(); extras();
-  pane(true, h('h2', {}, item ? 'Kaydı düzenle' : 'Yeni kayıt'), form([
+  const f0 = form([
     h('label', {}, 'Tür', sel), h('label', {}, 'Başlık', title), box, h('label', {}, 'Not', note), xbox,
-    h('div', { className: 'row' }, btn('Özel alan ekle', () => { extra.push({ l: '', v: '' }); extras(); }), btn('Vazgeç', () => item ? view(item.id) : blank()))],
+    h('div', { className: 'row' }, tbtn('Özel alan ekle', 'plus', () => { extra.push({ l: '', v: '' }); extras(); }), btn('Vazgeç', () => { dirty = false; item ? view(item.id) : back(); }))],
     'Kaydet', async () => {
       if (!title.value.trim()) throw Error('Başlık yaz.');
       if (type === 'musteri' && vals.start && vals.end && vals.end < vals.start) throw Error('Bitiş tarihi başlangıçtan önce olamaz.');
@@ -380,18 +472,20 @@ function edit(item) {
       const x = [...extra.filter(e => e.v).map(e => ({ l: e.l || 'Özel alan', v: e.v })), ...lost.map(([k, v]) => ({ l: (T[item?.type]?.[1] || old).find(z => z[0] === k)?.[1] || k, v }))];
       const it = { id: item?.id || crypto.randomUUID(), type, title: title.value.trim(), f, x, note: note.value, at: Date.now(), ...(item?.pay && { pay: item.pay }) };
       await commit(d => { const n = d.items.findIndex(z => z.id === it.id); n < 0 ? d.items.push(it) : d.items[n] = it; d.dirty++; return d; });
-      if (T[S.cat] && S.cat !== type) S.cat = type; if (!T[S.cat]) S.cat = 'hepsi';
+      if (T[S.cat] && S.cat !== type) S.cat = type; if (['ayar', 'denetim', 'cop'].includes(S.cat)) S.cat = 'hepsi';
       draw(); view(it.id); toast('Kaydedildi.');
-    }));
-  title.focus();
+    });
+  f0.classList.add('edit'); f0.addEventListener('input', () => { dirty = true; });
+  pane(true, item ? 'Kaydı düzenle' : 'Yeni kayıt', null, f0);
+  if (!small.matches) title.focus();
 }
 function audit() {
   const by = new Map(), weak = [];
   for (const i of S.data.items) { const p = i.f.pass; if (!p || i.type === 'banka') continue; by.set(p, [...(by.get(p) || []), i]); if (p.length < 12) weak.push(i); }
   const reused = [...by.values()].filter(a => a.length > 1);
   const old = S.data.items.filter(i => i.f.pass && Date.now() - i.at > 365 * 864e5);
-  const sec = (t, why, l) => h('section', {}, h('h3', {}, `${t}: ${l.length}`), h('p', { className: 'mut' }, why), l.map(i => btn(i.title, () => view(i.id), 'item')));
-  pane(true, h('h2', {}, 'Güvenlik kontrolü'), sec('Tekrar kullanılan parola', 'Bir site sızarsa aynı parolayı kullanan diğerleri de açılır. Önce bunları değiştir.', reused.flat()),
+  const sec = (t, why, l) => h('section', { className: 'rows' }, h('h3', {}, `${t} (${l.length})`), h('p', { className: 'mut' }, why), l.map(i => row(i, T[i.type][0])));
+  pane(true, 'Güvenlik kontrolü', null, sec('Tekrar kullanılan parola', 'Bir site sızarsa aynı parolayı kullanan diğerleri de açılır. Önce bunları değiştir.', reused.flat()),
     sec('Kısa parola', '12 karakterden kısa parolalar.', weak), sec('Bir yıldır değişmeyen kayıt', 'Sızıntı şüphesi yoksa acil değil.', old));
 }
 function settings() {
@@ -399,7 +493,8 @@ function settings() {
     [1, 5, 15, 30].map(n => h('option', { value: n, selected: n === S.data.lockMin }, `${n} dakika`)));
   const p = secretIn();
   const bt = S.data.backup ? `Son yedek: ${new Date(S.data.backup).toLocaleString('tr-TR')}.` : 'Henüz yedek almadın.';
-  pane(true, h('h2', {}, 'Ayarlar ve yedek'),
+  const link = (t, id) => h('button', { type: 'button', className: 'item', onclick: () => go(id) }, h('span', { className: 'face' }, icon(IC[id])), h('span', { className: 'txt' }, h('b', {}, t)), icon('chevron-right'));
+  pane(false, 'Ayarlar ve yedek', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')),
     h('section', {}, h('h3', {}, 'Şifreli yedek'), h('p', { className: 'mut' }, `${bt} Tarayıcı verilerini silersen kasa da silinir. Yedek dosyası şifrelidir, USB belleğe veya buluta koyabilirsin.`),
       h('div', { className: 'row' }, btn('Yedek indir', async () => {
         await busy.catch(() => {});
@@ -443,14 +538,14 @@ async function importCsv() {
 }
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const web = location.protocol !== 'file:';
-let ask = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; const b = document.getElementById('kur'); if (b) b.hidden = false; });
+let installer = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; const b = document.getElementById('kur'); if (b) b.hidden = false; });
 addEventListener('appinstalled', () => gate(h('h1', {}, 'Kasa kuruldu'), h('p', {}, 'Bu sekmeyi kapat ve Kasa simgesine dokunarak aç.')));
 if (web) navigator.serviceWorker?.register('sw.js').catch(() => toast('Çevrimdışı kullanım hazırlanamadı.'));
 function install() { // iPhone'da ana ekran uygulamasının deposu Safari'den ayrıdır: önce kur, sonra kasa oluştur
   gate(h('h1', {}, 'Kasa’yı telefonuna kur'), h('p', {}, isIOS ? 'Safari’de Paylaş düğmesine dokun, Ana Ekrana Ekle’yi seç. Sonra Kasa’yı ana ekrandaki simgesinden aç.'
       : 'Aşağıdaki düğmeye dokun. Düğme görünmüyorsa Chrome menüsünden Ana ekrana ekle’yi seç.'),
-    h('div', { className: 'row' }, h('button', { type: 'button', id: 'kur', className: 'main', hidden: !ask, onclick: () => ask?.prompt() }, 'Telefona kur'), !isIOS && btn('Kurmadan devam et', welcome)));
+    h('div', { className: 'row' }, h('button', { type: 'button', id: 'kur', className: 'main', hidden: !installer, onclick: () => installer?.prompt() }, 'Telefona kur'), !isIOS && btn('Kurmadan devam et', welcome)));
 }
 async function boot() {
   if (self !== top) return gate(h('h1', {}, 'Kasa başka bir sayfanın içinde açılamaz'));
