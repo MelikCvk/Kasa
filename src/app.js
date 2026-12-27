@@ -237,11 +237,11 @@ function shell() {
 }
 function draw() { drawNav(); drawList(); }
 function drawNav() {
-  const items = S.data.items, b = (id, t, n) => h('button', { type: 'button', 'aria-current': String(S.cat === id), className: T[id] ? '' : 'early', onclick: () => {
+  const items = S.data.items, b = (id, t, n) => h('button', { type: 'button', 'aria-current': String(S.cat === id), className: 'm-' + id, onclick: () => {
     S.cat = id; S.sel = null; draw(); id === 'ayar' ? settings() : id === 'denetim' ? audit() : id === 'takip' ? track() : id === 'cop' ? trash() : blank(); } }, t, h('span', {}, n ?? ''));
   const u = due(), n = new Set([...u.over, ...u.soon, ...u.unpaid]).size;
   navEl.replaceChildren(b('hepsi', 'Tümü', items.length), b('takip', 'Takip', n || ''), ...Object.entries(T).map(([k, t]) => b(k, t[0], items.filter(i => i.type === k).length || '')),
-    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', (S.data.trash || []).filter(x => left30(x.del)).length || ''), b('ayar', 'Ayarlar ve yedek'), btn('Kilitle', lock, 'early'));
+    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', (S.data.trash || []).filter(x => left30(x.del)).length || ''), b('ayar', 'Ayarlar ve yedek'), btn('Kilitle', lock, 'm-kilit'));
   noteEl.replaceChildren(...(n && S.cat === 'hepsi' ? [btn(`Takip bekleyen ${n} kayıt var`, () => { S.cat = 'takip'; draw(); track(); }, 'note')] : []), ...(S.data.dirty >= 5 ? [h('div', { className: 'note' }, `${S.data.dirty} değişiklik yedeklenmedi. Ayarlar ve yedek bölümünden yedek al.`)] : []));
 }
 const sub = i => isOld(i) ? 'Eski müşteri' : endOf(i) ? `${trDate(endOf(i))}, ${left(i)}` : i.f.user || i.f.host || i.f.bank || i.f.dom || i.f.ssid || i.f.url || T[i.type][0];

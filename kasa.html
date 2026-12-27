@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-m2QYlWNIEk1/9cH+CH32p9YjWE7UUlVH7hGUa/BgPDU=' 'wasm-unsafe-eval'; style-src 'sha256-0cD6fZDUQxQJfHW6RyTB5RicIE72UwDzcekqvG5wy8E='; base-uri 'none'; form-action 'none'">
+<html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-EtiFNludjkebBaIuk886haHJgvsvXnWcPzzl/ZW7s9A=' 'wasm-unsafe-eval'; style-src 'sha256-q2eFqLF5CO6d3ELYDMCrNsdpWU/WyyJnzUTjFkFXXLY='; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Kasa</title>
 <style>:root{color-scheme:light dark;--bg:light-dark(#eef1f0,#121716);--pane:light-dark(#fff,#1a211f);--ink:light-dark(#17211e,#e4ebe8);--mut:light-dark(#586660,#93a39c);--line:light-dark(#d5dcd9,#2d3834);--acc:light-dark(#0c6b52,#5fcaa6);--on:light-dark(#fff,#0b1f18);--sel:light-dark(#e0eee9,#22332d);--bad:light-dark(#a92c22,#ff9387)}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -19,12 +19,12 @@ h1{font-size:26px;line-height:1.2;margin:0 0 8px}h2{font-size:20px;margin:0 0 4p
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
 .mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 .key{background:var(--sel);border-radius:8px;padding:14px;font-size:18px;user-select:all}
-.app{display:grid;grid-template-columns:230px minmax(260px,360px) 1fr;grid-template-rows:minmax(0,1fr);height:100dvh}
+.app{display:grid;grid-template-columns:230px minmax(260px,360px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100dvh}
 nav{padding:16px 10px;overflow:auto;display:flex;flex-direction:column;gap:2px}
 nav button{border:0;background:none;display:flex;justify-content:space-between;text-align:left;padding:7px 12px}
 nav button[aria-current=true]{background:var(--sel);font-weight:600}nav hr{border:0;border-top:1px solid var(--line);width:100%;margin:8px 0}
 nav span{color:var(--mut);font-variant-numeric:tabular-nums}
-.list{background:var(--pane);border-inline:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.list{min-width:0;background:var(--pane);border-inline:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .top{padding:14px;display:flex;gap:8px;border-bottom:1px solid var(--line)}
 .items{overflow:auto;flex:1}
 .item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:11px 16px;background:none}
@@ -38,9 +38,9 @@ nav span{color:var(--mut);font-variant-numeric:tabular-nums}
 .masked{-webkit-text-security:disc}
 .note{background:var(--sel);padding:10px 14px;font-size:14px;border-radius:8px;margin:10px}
 section{border-top:1px solid var(--line);padding:16px 0;margin-top:16px}h3{font-size:16px;margin:0}
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;max-width:90vw;z-index:9}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;max-width:90vw;z-index:9;pointer-events:none}
 .back{display:none}
-@media(max-width:860px){.app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}nav{flex-direction:row;overflow-x:auto;padding:8px}nav button{white-space:nowrap;gap:6px;flex:none}nav hr{display:none}.early{order:-1}.list{border:0}.detail{position:fixed;inset:0;background:var(--bg);padding:18px;display:none}.open .detail{display:block}.back{display:inline-block;margin-bottom:12px}}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}nav{flex-direction:row;overflow-x:auto;padding:8px}nav button{white-space:nowrap;gap:6px;flex:none}nav hr{display:none}.m-hepsi{order:-7}.m-takip{order:-6}.m-musteri{order:-5}.m-ayar{order:-4}.m-kilit{order:-3}.m-cop{order:-2}.m-denetim{order:-1}#toast{bottom:auto;top:12px;width:max-content}.list{border:0}.detail{position:fixed;inset:0;background:var(--bg);padding:18px;display:none}.open .detail{display:block}.back{display:inline-block;margin-bottom:12px}}
 .detail input,.detail textarea,.detail select,.gate input{background:var(--pane)}
 .veil #root{visibility:hidden}
 button.note{display:block;width:calc(100% - 20px);text-align:left;border:0;font-weight:600}
@@ -379,11 +379,11 @@ function shell() {
 }
 function draw() { drawNav(); drawList(); }
 function drawNav() {
-  const items = S.data.items, b = (id, t, n) => h('button', { type: 'button', 'aria-current': String(S.cat === id), className: T[id] ? '' : 'early', onclick: () => {
+  const items = S.data.items, b = (id, t, n) => h('button', { type: 'button', 'aria-current': String(S.cat === id), className: 'm-' + id, onclick: () => {
     S.cat = id; S.sel = null; draw(); id === 'ayar' ? settings() : id === 'denetim' ? audit() : id === 'takip' ? track() : id === 'cop' ? trash() : blank(); } }, t, h('span', {}, n ?? ''));
   const u = due(), n = new Set([...u.over, ...u.soon, ...u.unpaid]).size;
   navEl.replaceChildren(b('hepsi', 'Tümü', items.length), b('takip', 'Takip', n || ''), ...Object.entries(T).map(([k, t]) => b(k, t[0], items.filter(i => i.type === k).length || '')),
-    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', (S.data.trash || []).filter(x => left30(x.del)).length || ''), b('ayar', 'Ayarlar ve yedek'), btn('Kilitle', lock, 'early'));
+    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', (S.data.trash || []).filter(x => left30(x.del)).length || ''), b('ayar', 'Ayarlar ve yedek'), btn('Kilitle', lock, 'm-kilit'));
   noteEl.replaceChildren(...(n && S.cat === 'hepsi' ? [btn(`Takip bekleyen ${n} kayıt var`, () => { S.cat = 'takip'; draw(); track(); }, 'note')] : []), ...(S.data.dirty >= 5 ? [h('div', { className: 'note' }, `${S.data.dirty} değişiklik yedeklenmedi. Ayarlar ve yedek bölümünden yedek al.`)] : []));
 }
 const sub = i => isOld(i) ? 'Eski müşteri' : endOf(i) ? `${trDate(endOf(i))}, ${left(i)}` : i.f.user || i.f.host || i.f.bank || i.f.dom || i.f.ssid || i.f.url || T[i.type][0];

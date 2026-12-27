@@ -11,7 +11,7 @@ Veriler yalnızca cihazda, ana parolayla şifrelenmiş olarak durur. Sunucu sade
 ## Derleme ve test
     npm ci
     npm run build
-    node test.mjs && node test-telefon.mjs && node test-yeni.mjs && node test-depo.mjs
+    node test.mjs && node test-telefon.mjs && node test-yeni.mjs && node test-depo.mjs && node test-mobil.mjs
 
 Testler için Playwright ve Chromium gerekir.
 
