@@ -1,0 +1,1 @@
+{"name":"kasa","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node test.mjs"},"dependencies":{"hash-wasm":"4.12.0"}}

@@ -1,0 +1,43 @@
+:root{color-scheme:light dark;--bg:light-dark(#eef1f0,#121716);--pane:light-dark(#fff,#1a211f);--ink:light-dark(#17211e,#e4ebe8);--mut:light-dark(#586660,#93a39c);--line:light-dark(#d5dcd9,#2d3834);--acc:light-dark(#0c6b52,#5fcaa6);--on:light-dark(#fff,#0b1f18);--sel:light-dark(#e0eee9,#22332d);--bad:light-dark(#a92c22,#ff9387)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;height:100dvh}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--pane);border-radius:8px;padding:8px 14px;min-height:40px}
+button:hover{border-color:var(--acc)}button:disabled{opacity:.55;cursor:wait}
+button.main{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+button.bad{color:var(--bad)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 12px;min-height:40px}
+textarea{min-height:88px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mut);margin-top:14px}label>*{color:var(--ink);font-size:16px;margin-top:4px}
+h1{font-size:26px;line-height:1.2;margin:0 0 8px}h2{font-size:20px;margin:0 0 4px;overflow-wrap:anywhere}p{margin:8px 0}
+.mut{color:var(--mut);font-size:14px}.err{color:var(--bad);min-height:24px}
+.gate{max-width:460px;margin:0 auto;padding:10vh 20px 40px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.key{background:var(--sel);border-radius:8px;padding:14px;font-size:18px;user-select:all}
+.app{display:grid;grid-template-columns:230px minmax(260px,360px) 1fr;grid-template-rows:minmax(0,1fr);height:100dvh}
+nav{padding:16px 10px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+nav button{border:0;background:none;display:flex;justify-content:space-between;text-align:left;padding:7px 12px}
+nav button[aria-current=true]{background:var(--sel);font-weight:600}nav hr{border:0;border-top:1px solid var(--line);width:100%;margin:8px 0}
+nav span{color:var(--mut);font-variant-numeric:tabular-nums}
+.list{background:var(--pane);border-inline:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.top{padding:14px;display:flex;gap:8px;border-bottom:1px solid var(--line)}
+.items{overflow:auto;flex:1}
+.item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:11px 16px;background:none}
+.item[aria-current=true]{background:var(--sel)}.item b,.item small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item small{color:var(--mut)}
+.empty{padding:28px 18px;color:var(--mut)}
+.detail{overflow:auto;padding:26px 30px}.detail>*{max-width:620px}
+.field{border-bottom:1px solid var(--line);padding:11px 0;display:flex;gap:8px;align-items:center}
+.field>div{flex:1;min-width:0}.field .val{white-space:pre-wrap;overflow-wrap:anywhere}
+.field button{padding:5px 10px;font-size:14px}
+.in{display:flex;gap:6px}.in>input,.in>textarea{flex:1;min-width:0}
+.masked{-webkit-text-security:disc}
+.note{background:var(--sel);padding:10px 14px;font-size:14px;border-radius:8px;margin:10px}
+section{border-top:1px solid var(--line);padding:16px 0;margin-top:16px}h3{font-size:16px;margin:0}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;max-width:90vw;z-index:9}
+.back{display:none}
+@media(max-width:860px){.app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}nav{flex-direction:row;overflow-x:auto;padding:8px}nav button{white-space:nowrap;gap:6px;flex:none}nav hr{display:none}.early{order:-1}.list{border:0}.detail{position:fixed;inset:0;background:var(--bg);padding:18px;display:none}.open .detail{display:block}.back{display:inline-block;margin-bottom:12px}}
+.detail input,.detail textarea,.detail select,.gate input{background:var(--pane)}
+.veil #root{visibility:hidden}
+button.note{display:block;width:calc(100% - 20px);text-align:left;border:0;font-weight:600}
