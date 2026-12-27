@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zXnVxXg8E2L1NSaEU8HschmDLa9Wi8DjtvMqxRrjcZY=' 'wasm-unsafe-eval'; style-src 'sha256-0cD6fZDUQxQJfHW6RyTB5RicIE72UwDzcekqvG5wy8E='; base-uri 'none'; form-action 'none'; worker-src 'self'; manifest-src 'self'; img-src 'self'">
+<html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-m2QYlWNIEk1/9cH+CH32p9YjWE7UUlVH7hGUa/BgPDU=' 'wasm-unsafe-eval'; style-src 'sha256-0cD6fZDUQxQJfHW6RyTB5RicIE72UwDzcekqvG5wy8E='; base-uri 'none'; form-action 'none'; worker-src 'self'; manifest-src 'self'; img-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Kasa</title>
 <meta name="robots" content="noindex"><meta name="theme-color" content="#0c6b52"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Kasa">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
@@ -204,16 +204,55 @@ function due() {
 }
 
 // --- Kaydetme ve kilit ---
-function store(vault) {
-  try { localStorage.setItem(LS, JSON.stringify(vault)); }
-  catch { throw Error('Kaydedilemedi: tarayıcı depolaması dolu veya kapalı.'); }
+// Kasa IndexedDB'de durur. Yazma yalnızca depodaki sürüm bizim bildiğimiz sürümse yapılır;
+// böylece başka sekme ya da geçici boş görünen depo yüzünden var olan kasa ezilmez.
+let known = null; // depoda olduğunu bildiğimiz sürümün IV'si
+const verOf = v => v?.data?.iv ?? null;
+const openDb = () => new Promise((ok, no) => {
+  const q = indexedDB.open('kasa', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('kasa'); q.onsuccess = () => ok(q.result);
+  q.onerror = q.onblocked = () => no(Error('Tarayıcı depolaması açılamadı.'));
+});
+const legacy = () => { const t = localStorage.getItem(LS); return t ? JSON.parse(t) : null; };
+async function store(vault) {
+  const db = await openDb();
+  try {
+    await new Promise((ok, no) => {
+      const t = db.transaction('kasa', 'readwrite', { durability: 'strict' }), o = t.objectStore('kasa'), g = o.get('vault');
+      let clash = false;
+      g.onsuccess = () => {
+        const cur = g.result ?? (known === null ? legacy() : null);
+        if (cur && verOf(cur) !== known || !cur && known !== null) { clash = true; t.abort(); } else o.put(vault, 'vault');
+      };
+      t.oncomplete = ok;
+      t.onabort = () => no(Error(clash ? 'Kaydedilmedi: kasa başka bir sekmede değişti. Yazdığını kopyala, sayfayı yenile ve tekrar dene.' : 'Kaydedilemedi: tarayıcı depolaması dolu veya kapalı.'));
+    });
+    known = verOf(vault);
+  } finally { db.close(); }
+}
+async function readDb() {
+  const db = await openDb();
+  try { return await new Promise((ok, no) => { const g = db.transaction('kasa').objectStore('kasa').get('vault'); g.onsuccess = () => ok(g.result ?? null); g.onerror = () => no(Error('Kasa okunamadı.')); }); }
+  finally { db.close(); }
+}
+async function load() {
+  let v = await readDb();
+  for (let n = 0; !v && n < 3; n++) { // önceki sürümün deposundan taşı
+    const old = legacy();
+    if (old) {
+      const db = await openDb();
+      try { await new Promise((ok, no) => { const t = db.transaction('kasa', 'readwrite', { durability: 'strict' }); t.objectStore('kasa').add(old, 'vault'); t.oncomplete = ok; t.onabort = () => no(Error('Kasa taşınamadı. Sayfayı yenile.')); }); } finally { db.close(); }
+      v = await readDb(); if (verOf(v) === verOf(old)) localStorage.removeItem(LS);
+    } else { await new Promise(r => setTimeout(r, 150)); v = await readDb(); }
+  }
+  known = verOf(v); return v;
 }
 function commit(change) { // sırayla çalışır; ekran ancak kayıt başarılıysa değişir
   const run = async () => {
     const data = change(structuredClone(S.data));
     data.trash = (data.trash || []).filter(x => left30(x.del));
     const vault = { ...S.vault, data: await sealData(S.dek, data) };
-    store(vault); S.vault = vault; S.data = data;
+    await store(vault); S.vault = vault; S.data = data;
   };
   return busy = busy.catch(() => {}).then(run);
 }
@@ -231,7 +270,6 @@ document.addEventListener('visibilitychange', () => { // uygulama değiştiricid
   document.body.classList.toggle('veil', document.hidden);
   if (!document.hidden && S && expired()) lock();
 });
-addEventListener('storage', e => { if (S && (e.key === LS || e.key === null)) location.reload(); });
 
 async function clearClip() { try { await navigator.clipboard.writeText(''); clipDirty = false; } catch {} }
 async function copy(v) {
@@ -277,14 +315,14 @@ function showRecovery(r, data) {
     h('p', { className: 'mut' }, 'Fotoğrafını çekme, e-postana atma. Bu anahtarı bulan kişi, kasa dosyana da ulaşırsa her şeyi okur.'),
     form([h('label', {}, 'Yazdığını doğrula: son 4 karakter', i)], 'Kâğıda yazdım, devam et', async () => {
       if (cleanRec(i.value) !== tail) throw Error('Son 4 karakter eşleşmiyor.');
-      store(r.vault); navigator.storage?.persist?.(); enter(r.vault, r.dek, data);
+      await store(r.vault); navigator.storage?.persist?.(); enter(r.vault, r.dek, data);
     }));
 }
 function enter(vault, dek, data) { S = { vault, dek, data, cat: 'hepsi', sel: null, q: '' }; last = Date.now(); shell();
   if ((data.trash || []).some(x => !left30(x.del))) commit(d => d).catch(e => toast(e.message)); }
-function afterOpen(vault, r) {
+async function afterOpen(vault, r) {
   if (r.via === 'rec') newPassword('Yeni ana parola belirle', 'Kurtarma anahtarıyla açıldı. Kasa yeni bir anahtarla baştan şifrelenecek.', 'Parolayı değiştir', r.data);
-  else { store(vault); enter(vault, r.dek, r.data); }
+  else { if (verOf(vault) !== known) await store(vault); enter(vault, r.dek, r.data); }
 }
 function welcome() {
   newPassword('Kasanı oluştur', 'Şifrelerin yalnızca bu cihazda, şifrelenmiş olarak durur. Uygulama internete bağlanmaz.', 'Kasayı oluştur',
@@ -293,7 +331,8 @@ function welcome() {
 function unlock(vault) {
   const p = secretIn();
   gate(h('h1', {}, 'Kasa kilitli'), form([h('label', {}, 'Ana parola', withShow(p))], 'Kilidi aç', async () => {
-    const r = await openVault(vault, p.value); afterOpen(vault, r);
+    vault = checkVault(await load() ?? vault); // başka sekme değiştirmiş olabilir
+    const r = await openVault(vault, p.value); await afterOpen(vault, r);
   }), h('p', { className: 'mut' }, 'Parolanı unuttuysan bu alana kurtarma anahtarını yaz.'));
 }
 function readFile(accept) {
@@ -305,7 +344,7 @@ async function restore() {
   if (S && !confirm(`Şu anki kasadaki ${S.data.items.length} kaydın yerine yedek geçecek. Devam edilsin mi?`)) return;
   const p = secretIn();
   gate(h('h1', {}, 'Yedeği aç'), form([h('label', {}, 'Yedeğin ana parolası veya kurtarma anahtarı', withShow(p))], 'Geri yükle', async () => {
-    const r = await openVault(v, p.value); afterOpen(v, r);
+    const r = await openVault(v, p.value); await afterOpen(v, r);
   }), h('div', { className: 'row' }, btn('Vazgeç', () => S ? shell() : boot())));
 }
 
@@ -557,12 +596,12 @@ function install() { // iPhone'da ana ekran uygulamasının deposu Safari'den ay
       : 'Aşağıdaki düğmeye dokun. Düğme görünmüyorsa Chrome menüsünden Ana ekrana ekle’yi seç.'),
     h('div', { className: 'row' }, h('button', { type: 'button', id: 'kur', className: 'main', hidden: !ask, onclick: () => ask?.prompt() }, 'Telefona kur'), !isIOS && btn('Kurmadan devam et', welcome)));
 }
-function boot() {
+async function boot() {
   if (self !== top) return gate(h('h1', {}, 'Kasa başka bir sayfanın içinde açılamaz'));
   if (!globalThis.crypto?.subtle) return gate(h('h1', {}, 'Bu tarayıcı desteklenmiyor'), h('p', {}, 'Güncel bir Chrome, Edge veya Firefox ile aç.'));
-  let s; try { s = localStorage.getItem(LS); } catch { return gate(h('h1', {}, 'Depolama kapalı'), h('p', {}, 'Tarayıcının site verisi saklamasına izin ver.')); }
+  let s; try { s = await load(); } catch (e) { return gate(h('h1', {}, 'Kasa okunamadı'), h('p', {}, `${e.message} Kasan silinmedi, sayfayı yenile.`), btn('Yenile', () => location.reload(), 'main')); }
   if (!s) return web && matchMedia('(pointer: coarse)').matches && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone ? install() : welcome();
-  try { unlock(checkVault(JSON.parse(s))); }
+  try { unlock(checkVault(s)); }
   catch { gate(h('h1', {}, 'Kasa verisi okunamıyor'), h('p', {}, 'Son yedeğini geri yükleyebilirsin.'), btn('Yedekten geri yükle', restore, 'main')); }
 }
 boot();

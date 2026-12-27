@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import os from 'node:os'; import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
+const idb = (p, fn, arg) => p.evaluate(([fn, arg]) => new Promise((ok, no) => { const q = indexedDB.open('kasa', 1); q.onerror = () => no(q.error); q.onsuccess = () => { const d = q.result, t = d.transaction('kasa', 'readwrite'), o = t.objectStore('kasa'), g = o.get('vault'); let r; g.onsuccess = () => { r = JSON.stringify(g.result); if (fn === 'clear') o.clear(); if (fn === 'put') o.put(arg, 'vault'); }; t.oncomplete = () => { d.close(); ok(r); }; }; }), [fn, arg]);
 const url = new URL('kasa.html', import.meta.url).href, dir = fs.mkdtempSync(os.tmpdir() + '/kasa-');
 const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] }), p = await c.newPage();
 p.setDefaultTimeout(8000); const errs = [], reqs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
@@ -14,7 +15,7 @@ await pws(M1); await B('Kasayı oluştur').click(); const rec1 = await conf(); o
 const add = async (type, title, label) => { await B('Yeni').click(); await p.getByLabel('Tür').selectOption({ label: type }); await p.getByLabel('Başlık').fill(title); await p.getByLabel(label, { exact: true }).fill(SECRET); await B('Kaydet').click(); await p.getByRole('heading', { name: title }).waitFor(); };
 const types = await (async () => { await B('Yeni').click(); return p.getByLabel('Tür').locator('option').allTextContents(); })(); assert.equal(types.length, 16);
 await add('Sunucu / SSH', 'VPS <img src=x onerror=alert(1)>', 'Parola'); await add('Kredi kartı', 'Kartım', 'Kart numarası'); await add('Sosyal medya', 'Instagram', 'Parola');
-const raw = await p.evaluate(() => JSON.stringify(localStorage)); for (const s of [SECRET, 'VPS', 'Instagram', M1, rec1]) assert(!raw.includes(s)); ok('depoda düz metin yok');
+const raw = await idb(p) + await p.evaluate(() => JSON.stringify(localStorage)); assert(raw.length > 4000); for (const s of [SECRET, 'VPS', 'Instagram', M1, rec1]) assert(!raw.includes(s)); ok('depoda düz metin yok');
 await B('Kopyala').first().click(); assert.equal(await p.evaluate(() => navigator.clipboard.readText()), SECRET); ok('kopyalama');
 fs.mkdirSync('shots', { recursive: true }); await p.screenshot({ path: 'shots/ana.png' });
 await p.getByRole('button', { name: /Güvenlik kontrolü/ }).click(); await p.getByText('Tekrar kullanılan parola: 2').waitFor(); ok('tekrar eden parola bulundu');
@@ -28,9 +29,9 @@ const t = await unlock(M1); await B('Yeni').waitFor(); ok(`doğru parola açtı 
 await p.getByRole('button', { name: /Ayarlar ve yedek/ }).click(); await p.getByLabel('Mevcut ana parola').fill(M1); await B('Devam et').click(); await p.getByRole('heading', { name: 'Yeni ana parola' }).waitFor(); await pws(M2); await B('Parolayı değiştir').click(); const rec2 = await conf(); assert.notEqual(rec1, rec2);
 await B('Kilitle').click(); await unlock(M1); await p.getByText('Parola yanlış.').waitFor(); await unlock(rec1); await p.getByText('Parola yanlış.').waitFor(); ok('eski parola ve eski kurtarma anahtarı geçersiz');
 await unlock(rec2.toLowerCase()); await p.getByText('Yeni ana parola belirle').waitFor(); await pws(M1); await B('Parolayı değiştir').click(); await conf(); assert.equal(await p.locator('.item').count(), 4); ok('kurtarma anahtarıyla açıldı');
-await p.evaluate(() => { const v = JSON.parse(localStorage['kasa.v1']); const x = v.data.ct; v.data.ct = (x[0] === 'A' ? 'B' : 'A') + x.slice(1); localStorage['kasa.v1'] = JSON.stringify(v); });
+{ const v = JSON.parse(await idb(p)), x = v.data.ct; v.data.ct = (x[0] === 'A' ? 'B' : 'A') + x.slice(1); await idb(p, 'put', v); }
 await p.reload(); await unlock(M1); await p.getByText('Kasa dosyası bozulmuş').waitFor(); ok('kurcalanmış veri fark edildi');
-await p.evaluate(() => localStorage.clear()); await p.reload(); fc = p.waitForEvent('filechooser'); await B('Yedekten geri yükle').click(); await (await fc).setFiles(dir + '/y.kasa'); await p.getByLabel(/Yedeğin/).fill(M1); await B('Geri yükle').click(); await B('Yeni').waitFor(); assert.equal(await p.locator('.item').count(), 4); ok('silinen kasa yedekten geldi');
+await idb(p, 'clear'); await p.reload(); fc = p.waitForEvent('filechooser'); await B('Yedekten geri yükle').click(); await (await fc).setFiles(dir + '/y.kasa'); await p.getByLabel(/Yedeğin/).fill(M1); await B('Geri yükle').click(); await B('Yeni').waitFor(); assert.equal(await p.locator('.item').count(), 4); ok('silinen kasa yedekten geldi');
 await p.evaluate(() => { const n = Date.now; Date.now = () => n() + 6 * 60000; }); await p.getByText('Kasa kilitli').waitFor({ timeout: 9000 }); ok('otomatik kilit');
 await p.setViewportSize({ width: 390, height: 800 }); await unlock(M1); await B('Yeni').waitFor(); await p.screenshot({ path: 'shots/mobil.png' });
 assert.equal(await p.evaluate(() => fetch('https://example.com').then(() => 'gitti', () => 'engellendi')), 'engellendi'); ok('dışarı bağlantı CSP ile engellendi');
