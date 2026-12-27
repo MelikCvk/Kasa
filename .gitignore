@@ -5,3 +5,4 @@ shots
 *.zip
 *.ics
 .env*
+*.sqlite*

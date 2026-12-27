@@ -126,12 +126,13 @@ function commit(change) { // sırayla çalışır; ekran ancak kayıt başarıl�
     const data = change(structuredClone(S.data));
     data.trash = (data.trash || []).filter(x => left30(x.del));
     const vault = { ...S.vault, data: await sealData(S.dek, data) };
-    await store(vault); S.vault = vault; S.data = data;
+    await store(vault); S.vault = vault; S.data = data; syncSoon();
   };
   return busy = busy.catch(() => {}).then(run);
 }
 async function lock() {
   await busy.catch(() => {});
+  if (netTimer) { clearTimeout(netTimer); await Promise.race([sync(), new Promise(r => setTimeout(r, 2500))]); } // son değişikliği gönder
   if (clipDirty) await navigator.clipboard.writeText('').catch(() => {});
   location.reload(); // açık veriyi bellekten bırakmanın en temiz yolu
 }
@@ -196,15 +197,16 @@ function showRecovery(r, data) {
       await store(r.vault); navigator.storage?.persist?.(); enter(r.vault, r.dek, data);
     }));
 }
-function enter(vault, dek, data) { S = { vault, dek, data, cat: small.matches && data.items.some(i => i.type === 'musteri') ? 'takip' : 'hepsi', sel: null, q: '' }; last = Date.now(); shell();
+function enter(vault, dek, data) { S = { vault, dek, data, cat: small.matches && data.items.some(i => i.type === 'musteri') ? 'takip' : 'hepsi', sel: null, q: '' }; last = Date.now();
+  net = { rev: null, remote: null, wrap: null }; netState = { t: 0, err: '', need: null }; shell(); syncSoon(0);
   if ((data.trash || []).some(x => !left30(x.del))) commit(d => d).catch(e => toast(e.message)); }
 async function afterOpen(vault, r) {
-  if (r.via === 'rec') newPassword('Yeni ana parola belirle', 'Kurtarma anahtarıyla açıldı. Kasa yeni bir anahtarla baştan şifrelenecek.', 'Parolayı değiştir', r.data);
+  if (r.via === 'rec') prevDek = r.dek, newPassword('Yeni ana parola belirle', 'Kurtarma anahtarıyla açıldı. Kasa yeni bir anahtarla baştan şifrelenecek.', 'Parolayı değiştir', r.data);
   else { if (verOf(vault) !== known) await store(vault); enter(vault, r.dek, r.data); }
 }
 function welcome() {
-  newPassword('Kasanı oluştur', 'Şifrelerin yalnızca bu cihazda, şifrelenmiş olarak durur. Uygulama internete bağlanmaz.', 'Kasayı oluştur',
-    { items: [], lockMin: 5, dirty: 0, backup: 0 }, h('div', { className: 'row' }, btn('Yedekten geri yükle', restore)));
+  newPassword('Kasanı oluştur', web ? 'Kayıtların bu cihazda şifrelenir. Ana parolan hiçbir yere gönderilmez.' : 'Şifrelerin yalnızca bu cihazda, şifrelenmiş olarak durur. Uygulama internete bağlanmaz.', 'Kasayı oluştur',
+    { items: [], lockMin: 5, dirty: 0, backup: 0 }, h('div', { className: 'row' }, web && btn('Diğer cihaza bağlan', connect), btn('Yedekten geri yükle', restore)));
 }
 function unlock(vault) {
   const p = secretIn();
@@ -233,18 +235,7 @@ async function merge() {
   const p = secretIn();
   gate(h('h1', {}, 'Diğer cihazın yedeğini aç'), form([h('label', {}, 'Yedeğin ana parolası', withShow(p))], 'Birleştir', async () => {
     const r = await openVault(v, p.value), before = S.data.items.length;
-    await commit(d => {
-      const gone = { ...(d.gone || {}) }, all = new Map(d.items.map(i => [i.id, i]));
-      for (const [id, at] of Object.entries(r.data.gone || {})) gone[id] = Math.max(at, gone[id] || 0);
-      for (const i of r.data.items) if (!all.has(i.id) || all.get(i.id).at < i.at) all.set(i.id, i);
-      const dead = i => gone[i.id] >= i.at, wiped = { ...(d.wiped || {}) }, bin = new Map();
-      for (const [id, at] of Object.entries(r.data.wiped || {})) wiped[id] = Math.max(at, wiped[id] || 0);
-      d.items = [...all.values()].filter(i => !dead(i));
-      const live = new Set(d.items.map(i => i.id));
-      for (const x of [...[...all.values()].filter(dead).map(i => ({ ...i, del: gone[i.id] })), ...(d.trash || []), ...(r.data.trash || [])])
-        if (!live.has(x.id) && !(wiped[x.id] >= x.del) && !(bin.get(x.id)?.at >= x.at)) bin.set(x.id, x);
-      d.trash = [...bin.values()]; d.gone = gone; d.wiped = wiped; d.dirty++; return d;
-    });
+    await commit(d => { mergeData(d, r.data); d.dirty++; return d; });
     shell(); toast(`Birleştirildi. Kayıt sayısı ${before} iken ${S.data.items.length} oldu.`);
   }), h('div', { className: 'row' }, btn('Vazgeç', shell)));
 }
@@ -293,7 +284,8 @@ function drawNav() {
   tabEl.replaceChildren(b('takip', 'Takip', n), b('hepsi', 'Kayıtlar', 0, S.cat === 'hepsi' || !!T[S.cat]), tbtn('Yeni', 'plus', () => edit(null), 'add'), b('ayar', 'Ayarlar', 0));
   noteEl.replaceChildren(...backupNote());
 }
-const backupNote = () => S.data.dirty >= 5 ? [h('button', { type: 'button', className: 'note', onclick: () => go('ayar') }, icon('download'), h('span', {}, `${S.data.dirty} değişiklik yedeklenmedi. Yedek al.`))] : [];
+const backupNote = () => netState.need ? [h('button', { type: 'button', className: 'note', onclick: rejoin }, icon('lock'), h('span', {}, 'Ana parola başka cihazda değişti. Yeni parolayı gir.'))]
+  : ['Eşitleme kodu geçersiz.', 'Sunucuda kasa yok.'].includes(netState.err) ? [h('button', { type: 'button', className: 'note', onclick: () => go('ayar') }, icon('x'), h('span', {}, `Eşitleme durdu. ${netState.err}`))] : S.data.dirty >= 5 ? [h('button', { type: 'button', className: 'note', onclick: () => go('ayar') }, icon('download'), h('span', {}, `${S.data.dirty} değişiklik yedeklenmedi. Yedek al.`))] : [];
 const initials = t => t.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toLocaleUpperCase('tr');
 const face = i => h('span', { className: 'face' }, i.type === 'musteri' ? initials(i.title) : icon(IC[i.type]));
 function pill(i) {
@@ -315,7 +307,7 @@ function drawList() {
 }
 function empty() {
   const t = T[S.cat];
-  return h('div', { className: 'empty' }, icon(IC[t ? S.cat : 'hepsi']), h('b', {}, t ? `${t[0]} kaydı yok` : 'Kasan boş'), h('p', {}, 'Eklediğin her şey bu cihazda şifreli durur.'),
+  return h('div', { className: 'empty' }, icon(IC[t ? S.cat : 'hepsi']), h('b', {}, t ? `${t[0]} kaydı yok` : 'Kasan boş'), h('p', {}, 'Eklediğin her şey şifrelenerek saklanır.'),
     h('div', { className: 'row' }, t ? btn('İlk kaydı ekle', () => edit(null), 'main') : [btn('Müşteri ekle', () => edit(null, 'musteri'), 'main'), btn('Şifre ekle', () => edit(null, 'giris'))]));
 }
 // sub: telefonda geri düğmeli sayfa mı, ana sekme mi
@@ -494,7 +486,7 @@ function settings() {
   const p = secretIn();
   const bt = S.data.backup ? `Son yedek: ${new Date(S.data.backup).toLocaleString('tr-TR')}.` : 'Henüz yedek almadın.';
   const link = (t, id) => h('button', { type: 'button', className: 'item', onclick: () => go(id) }, h('span', { className: 'face' }, icon(IC[id])), h('span', { className: 'txt' }, h('b', {}, t)), icon('chevron-right'));
-  pane(false, 'Ayarlar ve yedek', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')),
+  pane(false, 'Ayarlar ve yedek', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')), syncCard(),
     h('section', {}, h('h3', {}, 'Şifreli yedek'), h('p', { className: 'mut' }, `${bt} Tarayıcı verilerini silersen kasa da silinir. Yedek dosyası şifrelidir, USB belleğe veya buluta koyabilirsin.`),
       h('div', { className: 'row' }, btn('Yedek indir', async () => {
         await busy.catch(() => {});
@@ -513,8 +505,10 @@ function settings() {
     h('section', {}, h('h3', {}, 'Otomatik kilit'), h('label', {}, 'Hareketsizlik süresi', m)),
     h('section', {}, h('h3', {}, 'Ana parolayı değiştir'), h('p', { className: 'mut' }, 'Yeni bir kurtarma anahtarı da üretilir. Eski yedekler eski parolayla açılmaya devam eder, onları sil.'),
       form([h('label', {}, 'Mevcut ana parola', withShow(p))], 'Devam et', async () => {
-        await openVault(S.vault, p.value); await busy.catch(() => {});
-        const d = structuredClone(S.data); d.dirty = Math.max(d.dirty, 5); S = null;
+        await openVault(S.vault, p.value);
+        if (S.data.sync && web) { await sync(); if (netState.err) throw Error(`Önce eşitleme tamamlanmalı. ${netState.err}`); }
+        await busy.catch(() => {});
+        const d = structuredClone(S.data); d.dirty = Math.max(d.dirty, 5); prevDek = S.dek; S = null;
         newPassword('Yeni ana parola', 'Bitirene kadar eski parola geçerli kalır.', 'Parolayı değiştir', d, h('div', { className: 'row' }, btn('Vazgeç', lock)));
       })));
 }
@@ -537,7 +531,6 @@ async function importCsv() {
   try { await commit(d => (d.items.push(...add), d.dirty += add.length, d)); draw(); toast(`${add.length} kayıt aktarıldı. CSV dosyasını şimdi sil.`); } catch (e) { toast(e.message); }
 }
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const web = location.protocol !== 'file:';
 let installer = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; const b = document.getElementById('kur'); if (b) b.hidden = false; });
 addEventListener('appinstalled', () => gate(h('h1', {}, 'Kasa kuruldu'), h('p', {}, 'Bu sekmeyi kapat ve Kasa simgesine dokunarak aç.')));

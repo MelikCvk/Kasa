@@ -52,6 +52,7 @@ function checkVault(v) {
       !(k.m >= 65536 && k.m <= 1048576 && k.t >= 2 && k.t <= 10 && k.p >= 1 && k.p <= 4)) throw Error('Bu dosya geçerli bir Kasa yedeği değil.');
   return v;
 }
+const openData = async (dek, vault) => JSON.parse(dec.decode(await unseal(dek, vault.data, 'kasa1|data')));
 async function openVault(vault, secret) {
   let raw, via = 'pw';
   if (cleanRec(secret).length === 32) {
@@ -63,7 +64,7 @@ async function openVault(vault, secret) {
   }
   const dek = await aes(raw); raw.fill(0);
   let data;
-  try { data = JSON.parse(dec.decode(await unseal(dek, vault.data, 'kasa1|data'))); }
+  try { data = await openData(dek, vault); }
   catch { throw Error('Kasa dosyası bozulmuş. Son yedeğini geri yükle.'); }
   return { dek, data, via };
 }
