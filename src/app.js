@@ -558,8 +558,11 @@ function settings() {
       h('div', { className: 'row' }, btn('Yedekle birleştir', merge))),
     h('section', {}, h('h3', {}, 'Excel’den müşteri ekle'), h('p', { className: 'mut' }, 'Listende “Müşteri” başlıklı bir sütun olmalı. Aynı isimli müşteri ikinci kez eklenmez.'),
       h('div', { className: 'row' }, btn('Excel veya CSV seç', importCustomers, 'main'), btn('Örnek liste indir', sample))),
-    h('section', {}, h('h3', {}, 'Chrome veya Google parolalarını aktar'), h('p', { className: 'mut' }, 'Google Şifre Yöneticisi ayarlarından CSV indir ve burada seç. CSV şifresizdir, aktarınca dosyayı sil ve çöp kutusunu boşalt.'),
-      h('div', { className: 'row' }, btn('CSV seç', importCsv))),
+    h('section', {}, h('h3', {}, 'Google veya Safari şifrelerini aktar'), h('p', { className: 'mut' }, 'Önce tarayıcından şifre dosyasını indir, sonra burada seç.'),
+      [['Google / Chrome', 'Bilgisayarda passwords.google.com adresini aç, Ayarlar’a gir, Şifreleri dışa aktar’ı seç.'], ['Safari, Mac', 'Parolalar uygulamasını aç. Üst menüden Dosya, Tüm Parolaları Dosyaya Aktar’ı seç.'], ['Safari, iPhone', 'Ayarlar, Uygulamalar, Safari bölümünde Dışa Aktar’a dokun, yalnızca Parolalar’ı seç. İnen dosyayı (CSV veya zip) burada olduğu gibi seç.']]
+        .map(([t, d]) => h('p', { className: 'how' }, h('b', {}, t), d)),
+      h('p', { className: 'how warn' }, 'İndirdiğin dosyada şifrelerin açık yazar. Kimseye gönderme, aktarınca sil ve çöp kutusunu boşalt.'),
+      h('div', { className: 'row' }, btn('Şifre dosyasını seç', importCsv, 'main'))),
     h('section', {}, h('h3', {}, 'Otomatik kilit'), h('label', {}, 'Hareketsizlik süresi', m)),
     h('section', {}, h('h3', {}, 'Ana parolayı değiştir'), h('p', { className: 'mut' }, 'Yeni bir kurtarma anahtarı da üretilir. Eski yedekler eski parolayla açılmaya devam eder, onları sil.'),
       form([h('label', {}, 'Mevcut ana parola', withShow(p))], 'Devam et', async () => {
@@ -578,15 +581,58 @@ function parseCsv(t, sep = ',') {
     else if (ch === '\n') { r.push(c.replace(/\r$/, '')); rows.push(r); r = []; c = ''; } else c += ch; }
   if (c || r.length) { r.push(c.replace(/\r$/, '')); rows.push(r); } return rows;
 }
+// Chrome, Edge, Safari, iPhone, Firefox, Bitwarden ve 1Password sütun adları
+const PASS_COLS = { n: ['name', 'title'], u: ['url', 'urls', 'login_uri', 'website'], us: ['username', 'login_username'], p: ['password', 'login_password'], no: ['note', 'notes'], otp: ['otpauth', 'login_totp'] };
+// Yalnızca kesin bilinen adresler ayrılır; bilinmeyen site "Giriş / Site" bölümünde kalır
+const SITES = {
+  sosyal: 'instagram.com facebook.com twitter.com x.com tiktok.com linkedin.com pinterest.com snapchat.com reddit.com threads.net threads.com discord.com telegram.org whatsapp.com tumblr.com twitch.tv nsosyal.com',
+  google: 'google.com google.com.tr youtube.com gmail.com',
+  eposta: 'outlook.com live.com hotmail.com yahoo.com yandex.com.tr mail.yandex.com proton.me protonmail.com zoho.com mail.ru gmx.com',
+  banka: 'ziraatbank.com.tr isbank.com.tr garantibbva.com.tr garanti.com.tr akbank.com yapikredi.com.tr halkbank.com.tr vakifbank.com.tr qnb.com.tr qnbfinansbank.com denizbank.com teb.com.tr ing.com.tr enpara.com kuveytturk.com.tr albaraka.com.tr turkiyefinans.com.tr sekerbank.com.tr odeabank.com.tr fibabanka.com.tr hsbc.com.tr ziraatkatilim.com.tr vakifkatilim.com.tr papara.com',
+  kripto: 'binance.com btcturk.com paribu.com coinbase.com kraken.com okx.com bybit.com kucoin.com gate.io bitget.com trbinance.com',
+  hosting: 'godaddy.com natro.com turhost.com isimtescil.net namecheap.com cloudflare.com hostinger.com hostinger.com.tr guzel.net.tr turkticaret.net ihs.com.tr hosting.com.tr alastyr.com veridyen.com radore.com',
+  sunucu: 'digitalocean.com hetzner.com hetzner.cloud vultr.com linode.com contabo.com ovh.com ovhcloud.com aws.amazon.com signin.aws.amazon.com portal.azure.com',
+  kimlik: 'turkiye.gov.tr',
+};
+const SITE_OF = new Map(Object.entries(SITES).flatMap(([t, l]) => l.split(' ').map(d => [d, t])));
+function typeOf(url) {
+  let u; try { u = new URL(url); } catch { return 'giris'; }
+  if (!/^https?:$/.test(u.protocol)) return 'giris';
+  if (u.hostname === 'localhost' || /^[\d.]+$/.test(u.hostname)) return /^(192\.168|10)\./.test(u.hostname) ? 'wifi' : ['8443', '8880', '2083', '2087'].includes(u.port) ? 'sunucu' : 'giris';
+  if (['8443', '8880', '2087'].includes(u.port)) return 'sunucu'; if (u.port === '2083') return 'hosting'; // Plesk, WHM, cPanel
+  for (let p = u.hostname.split('.'); p.length > 1; p.shift()) if (SITE_OF.has(p.join('.'))) return SITE_OF.get(p.join('.'));
+  return 'giris';
+}
+// Bölümde karşılığı olmayan bilgi kaybolmaz, etiketli özel alana yazılır
+function place(type, url, user, pass, otp) {
+  const has = k => T[type][1].some(z => z[0] === k), f = {}, x = [];
+  const put = (k, l, v) => { if (v) has(k) ? f[k] = v : x.push({ l, v }); };
+  put('url', 'Adres', url); put('user', 'Kullanıcı adı', user); put(type === 'wifi' ? 'admin' : 'pass', 'Parola', pass); if (otp) x.push({ l: '2FA kurulum anahtarı', v: otp });
+  return { type, f, x };
+}
+const sig = i => { const e = l => i.x.find(z => z.l === l)?.v || ''; return JSON.stringify([i.f.url || e('Adres'), i.f.user || e('Kullanıcı adı'), (i.type === 'wifi' ? i.f.admin : i.f.pass) || e('Parola')]); };
 async function importCsv() {
-  const t = await readFile('.csv,text/csv'); if (t == null) return;
-  const [head = [], ...rows] = parseCsv(t), at = n => head.findIndex(x => x.trim().toLowerCase() === n);
-  const [n, u, us, p, no] = ['name', 'url', 'username', 'password', 'note'].map(at);
-  if (u < 0 || p < 0) return toast('CSV içinde url ve password sütunları bulunamadı.');
-  const key = f => JSON.stringify([f.url || '', f.user || '', f.pass || '']), seen = new Set(S.data.items.map(i => key(i.f))), add = [];
-  for (const r of rows) { const f = { url: r[u] || '', user: r[us] || '', pass: r[p] || '' }; if (!f.pass || seen.has(key(f))) continue; seen.add(key(f));
-    add.push({ id: crypto.randomUUID(), type: 'giris', title: r[n] || f.url || 'Adsız', f, x: [], note: r[no] || '', at: Date.now() }); }
-  try { await commit(d => (d.items.push(...add), d.dirty += add.length, d)); draw(); toast(`${add.length} kayıt aktarıldı. CSV dosyasını şimdi sil.`); } catch (e) { toast(e.message); }
+  const b = await fileBytes(''); if (!b) return;
+  let texts; try {
+    if (b[0] === 0x50 && b[1] === 0x4b) { const z = unzip(b); texts = await Promise.all(z.names.filter(n => /\.csv$/i.test(n) && !/__MACOSX/.test(n)).map(z.text)); } // iPhone Safari zip verir
+    else texts = [new TextDecoder().decode(b)];
+  } catch (e) { return toast(e.message || 'Dosya okunamadı.'); }
+  const seen = new Set(S.data.items.map(sig)), add = []; let ok = false, dup = 0;
+  for (const t of texts) {
+    const [head = [], ...rows] = parseCsv(t), c = Object.fromEntries(Object.entries(PASS_COLS).map(([k, l]) => [k, head.findIndex(x => l.includes(x.trim().toLowerCase()))]));
+    if (c.u < 0 || c.p < 0) continue; ok = true;
+    for (const r of rows) {
+      const g = k => r[c[k]] || '', url = g('u'); if (!g('p')) continue;
+      const it = place(typeOf(url), url, g('us'), g('p'), g('otp')), k = sig(it); if (seen.has(k)) { dup++; continue; } seen.add(k);
+      let host = ''; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch {}
+      add.push({ id: crypto.randomUUID(), ...it, title: g('n') || host || url || 'Adsız', note: g('no'), at: Date.now() });
+    }
+  }
+  if (!ok) return toast('Bu dosyada şifre listesi bulunamadı. Tarayıcının verdiği CSV veya zip dosyasını seç.');
+  if (!add.length) return toast(dup ? 'Dosyadaki şifrelerin hepsi zaten kayıtlı.' : 'Dosyada şifre yok.');
+  const per = Object.keys(T).map(t => [T[t][0], add.filter(i => i.type === t).length]).filter(z => z[1]).map(z => `${z[0]}: ${z[1]}`).join(', ');
+  if (!await ask(`${add.length} şifre aktarılsın mı?`, `Gidecekleri bölümler: ${per}. Tanınmayan siteler Giriş / Site bölümüne gider. Yanlış olanı sonra Düzenle’den değiştirebilirsin.`, 'Evet, aktar')) return;
+  try { await commit(d => (d.items.push(...add), d.dirty += add.length, d)); draw(); toast(`${add.length} şifre aktarıldı${dup ? `, ${dup} tekrar atlandı` : ''}. İndirdiğin dosyayı şimdi sil.`); } catch (e) { toast(e.message); }
 }
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let installer = null;

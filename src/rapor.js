@@ -9,24 +9,29 @@ const net2 = (a, b) => sums([...Object.entries(sums(a)).map(([k, n]) => [n, k]),
 function fileBytes(accept) {
   return new Promise(res => { const i = h('input', { type: 'file', accept, onchange: async () => res(i.files[0] ? new Uint8Array(await i.files[0].arrayBuffer()) : null) }); i.click(); });
 }
-// .xlsx bir zip dosyasıdır; ilk sayfayı tarayıcının kendi araçlarıyla okur
-async function readXlsx(u) {
+function unzip(u) {
   const v = new DataView(u.buffer, u.byteOffset, u.length), dec8 = new TextDecoder(); let e = u.length - 22;
   while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
-  if (e < 0) throw Error('Excel dosyası okunamadı.');
+  if (e < 0) throw Error('Dosya açılamadı.');
   const files = {}; let p = v.getUint32(e + 16, true);
   for (let n = v.getUint16(e + 10, true); n--;) { const nl = v.getUint16(p + 28, true); files[dec8.decode(u.subarray(p + 46, p + 46 + nl))] = [v.getUint16(p + 10, true), v.getUint32(p + 20, true), v.getUint32(p + 42, true)]; p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); }
-  const open = async name => {
+  const text = async name => {
     const f = files[name]; if (!f) return null; const s = f[2] + 30 + v.getUint16(f[2] + 26, true) + v.getUint16(f[2] + 28, true), raw = u.subarray(s, s + f[1]);
-    let text = ''; if (f[0] === 0) text = dec8.decode(raw); else {
+    if (f[0] === 0) return dec8.decode(raw);
+    let text = ''; {
       const r = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), d = new TextDecoder(); let size = 0;
-      for (;;) { const { done, value } = await r.read(); if (done) break; if ((size += value.length) > 3e7) throw Error('Excel dosyası çok büyük.'); text += d.decode(value, { stream: true }); }
+      for (;;) { const { done, value } = await r.read(); if (done) break; if ((size += value.length) > 3e7) throw Error('Dosya çok büyük.'); text += d.decode(value, { stream: true }); }
     }
-    return new DOMParser().parseFromString(text, 'application/xml');
+    return text;
   };
+  return { names: Object.keys(files), text };
+}
+// .xlsx bir zip dosyasıdır; ilk sayfayı okur
+async function readXlsx(u) {
+  const z = unzip(u), open = async n => { const t = await z.text(n); return t && new DOMParser().parseFromString(t, 'application/xml'); };
   const tags = (x, t) => x ? [...x.getElementsByTagNameNS('*', t)] : [], txt = x => tags(x, 't').map(t => t.textContent).join('');
   const shared = tags(await open('xl/sharedStrings.xml'), 'si').map(txt);
-  const sheet = Object.keys(files).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => a.match(/\d+/) - b.match(/\d+/))[0];
+  const sheet = z.names.filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => a.match(/\d+/) - b.match(/\d+/))[0];
   return tags(await open(sheet), 'row').map(r => { const out = [];
     for (const c of tags(r, 'c')) { let col = 0; for (const ch of c.getAttribute('r').replace(/\d/g, '')) col = col * 26 + ch.charCodeAt(0) - 64;
       const t = c.getAttribute('t'), val = tags(c, 'v')[0]?.textContent; if (col > 200) continue;

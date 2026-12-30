@@ -21,7 +21,7 @@ fs.mkdirSync('shots', { recursive: true }); await p.screenshot({ path: 'shots/an
 await p.getByRole('button', { name: /Güvenlik kontrolü/ }).click(); await p.getByText('Tekrar kullanılan parola (2)').waitFor(); ok('tekrar eden parola bulundu');
 fs.writeFileSync(dir + '/g.csv', 'name,url,username,password,note\nsite,https://a.com,ben,"a,""b",\nsite,https://a.com,ben,"a,""b",\n');
 await p.getByRole('button', { name: 'Ayarlar ve yedek' }).click();
-let fc = p.waitForEvent('filechooser'); await B('CSV seç').click(); await (await fc).setFiles(dir + '/g.csv'); await p.getByText('1 kayıt aktarıldı').waitFor(); ok('CSV aktarma, tekrar atlandı');
+let fc = p.waitForEvent('filechooser'); await B('Şifre dosyasını seç').click(); await (await fc).setFiles(dir + '/g.csv'); await B('Evet, aktar').click(); await p.getByText('1 şifre aktarıldı, 1 tekrar atlandı').waitFor(); ok('CSV aktarma, tekrar atlandı');
 const dl = p.waitForEvent('download'); await B('Yedek indir').click(); await (await dl).saveAs(dir + '/y.kasa'); assert(!fs.readFileSync(dir + '/y.kasa', 'utf8').includes(SECRET)); ok('şifreli yedek');
 await p.screenshot({ path: 'shots/ayar.png' });
 await B('Kilitle').click(); await unlock('yanlis-parola-deneme'); await p.getByText('Parola yanlış.').waitFor({ timeout: 20000 }); ok('yanlış parola reddedildi');
