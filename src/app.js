@@ -1,7 +1,8 @@
 const LS = 'kasa.v1';
 const PERIOD = { 'Aylık': 1, '3 aylık': 3, '6 aylık': 6, 'Yıllık': 12, 'Tek seferlik': 0 };
 const T = {
-  musteri: ['Müşteri', [['who','Yetkili kişi'],['tel','Telefon'],['mail','E-posta'],['url','Web sitesi','url'],['pack','Paket / hizmet'],['start','Başlangıç tarihi','date'],['end','Bitiş tarihi','date'],['per','Ödeme dönemi',Object.keys(PERIOD)],['fee','Ücret','num'],['kur','Para birimi',['TL','USD','EUR']],['paid','Ödeme durumu',['Bekliyor','Ödendi']],['state','Müşteri durumu',['Aktif','Artık müşterim değil']],['admin','Yönetim paneli adresi','url'],['user','Panel kullanıcı adı'],['pass','Panel parolası','pw'],['host','Hosting / FTP bilgileri','area']]],
+  musteri: ['Müşteri', [['who','Yetkili kişi'],['tel','Telefon'],['mail','E-posta'],['url','Web sitesi','url'],['pack','Paket / hizmet','pack'],['start','Başlangıç tarihi','date'],['end','Bitiş tarihi','date'],['per','Ödeme dönemi',Object.keys(PERIOD)],['fee','Ücret','num'],['kur','Para birimi',['TL','USD','EUR']],['paid','Ödeme durumu',['Bekliyor','Ödendi']],['state','Müşteri durumu',['Aktif','Artık müşterim değil']],['admin','Yönetim paneli adresi','url'],['user','Panel kullanıcı adı'],['pass','Panel parolası','pw'],['host','Hosting / FTP bilgileri','area']]],
+  urun: ['Ürün', [['fee','Ücret','num'],['kur','Para birimi',['TL','USD','EUR']],['per','Ödeme dönemi',Object.keys(PERIOD)]]],
   giris: ['Giriş / Site', [['url','Adres','url'],['user','Kullanıcı adı'],['pass','Parola','pw'],['codes','2FA kurtarma kodları','area']]],
   eposta: ['E-posta', [['user','E-posta adresi'],['pass','Parola','pw'],['app','Uygulama parolası','pw'],['rec','Kurtarma e-postası / telefon'],['imap','IMAP / SMTP sunucusu'],['codes','2FA kurtarma kodları','area']]],
   sosyal: ['Sosyal medya', [['url','Profil adresi','url'],['user','Kullanıcı adı'],['mail','Bağlı e-posta / telefon'],['pass','Parola','pw'],['codes','2FA kurtarma kodları','area']]],
@@ -34,7 +35,7 @@ function h(tag, props = {}, ...kids) {
 }
 const btn = (t, f, c = '') => h('button', { type: 'button', className: c, onclick: f }, t);
 let tt; function toast(m) { toastEl.textContent = m; toastEl.hidden = false; clearTimeout(tt); tt = setTimeout(() => toastEl.hidden = true, 4000); }
-const IC = { musteri: 'users', giris: 'globe', eposta: 'mail', sosyal: 'share-2', google: 'cloud', api: 'key-round', sunucu: 'server', db: 'database', hosting: 'link', kart: 'credit-card', banka: 'landmark', kripto: 'wallet', wifi: 'wifi', lisans: 'badge-check', kimlik: 'id-card', not: 'sticky-note', hepsi: 'vault', takip: 'layout-dashboard', rapor: 'chart-column', ayar: 'settings', denetim: 'shield-check', cop: 'trash-2' };
+const IC = { musteri: 'users', urun: 'package', giris: 'globe', eposta: 'mail', sosyal: 'share-2', google: 'cloud', api: 'key-round', sunucu: 'server', db: 'database', hosting: 'link', kart: 'credit-card', banka: 'landmark', kripto: 'wallet', wifi: 'wifi', lisans: 'badge-check', kimlik: 'id-card', not: 'sticky-note', hepsi: 'vault', takip: 'layout-dashboard', rapor: 'chart-column', ayar: 'settings', denetim: 'shield-check', cop: 'trash-2' };
 function svg(tag, attrs, ...kids) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; }
 const icon = n => svg('svg', { viewBox: '0 0 24 24', class: 'ic', 'aria-hidden': 'true' }, ...ICONS[n].map(([t, a]) => svg(t, a)));
 const ibtn = (label, ic, f, c = '') => h('button', { type: 'button', className: 'ib ' + c, 'aria-label': label, title: label, onclick: f }, icon(ic));
@@ -265,15 +266,15 @@ async function merge() {
 
 // --- Ana ekran ---
 const small = matchMedia('(max-width:860px)');
-let navEl, listEl, detEl, appEl, noteEl, tipEl, chipEl, tabEl, dirty = false;
+let navEl, listEl, detEl, appEl, noteEl, tipEl, packEl, chipEl, tabEl, dirty = false;
 function shell() {
   paint(false); history.replaceState(null, '');
-  navEl = h('nav', { className: 'side', 'aria-label': 'Bölümler' }); listEl = h('div', { className: 'items' }); detEl = h('main', { className: 'detail' }); noteEl = h('div'); tipEl = h('div', { className: 'tip' });
+  navEl = h('nav', { className: 'side', 'aria-label': 'Bölümler' }); listEl = h('div', { className: 'items' }); detEl = h('main', { className: 'detail' }); noteEl = h('div'); packEl = h('div', { className: 'packbar', role: 'group', 'aria-label': 'Ürüne göre süz' }); tipEl = h('div', { className: 'tip' });
   chipEl = h('nav', { className: 'chips', 'aria-label': 'Kategoriler' }); tabEl = h('nav', { className: 'tabs', 'aria-label': 'Ana menü' });
   const q = h('input', { type: 'search', placeholder: 'Ara', 'aria-label': 'Ara', value: S.q || '', oninput: () => { S.q = q.value; drawList(); } });
   appEl = h('div', { className: 'app' }, navEl, h('div', { className: 'list' },
     h('div', { className: 'bar only-m' }, h('h2', {}, 'Kayıtlar'), ibtn('Kilitle', 'lock', lock)),
-    h('div', { className: 'top' }, h('div', { className: 'find' }, icon('search'), q)), chipEl, noteEl, listEl), detEl, tabEl);
+    h('div', { className: 'top' }, h('div', { className: 'find' }, icon('search'), q)), chipEl, packEl, noteEl, listEl), detEl, tabEl);
   root.replaceChildren(appEl); go(S.cat); shortcut();
 }
 // Telefonda kayıt ayrıntısı üst üste açılan sayfadır; telefonun geri tuşu onu kapatır
@@ -295,7 +296,7 @@ addEventListener('popstate', async () => {
   closeSub();
 });
 function go(cat) {
-  S.cat = cat; draw();
+  if (cat !== 'musteri') S.pack = null; S.cat = cat; draw();
   ({ ayar: settings, denetim: audit, cop: trash, rapor: report, takip: track, hepsi: blank })[cat]?.() ?? (T[cat] && blank());
 }
 function draw() { drawNav(); drawList(); }
@@ -324,13 +325,13 @@ function pill(i) {
   return i.type === 'musteri' ? p('ok', 'Aktif') : null;
 }
 const row = (i, t, end, up) => h('button', { type: 'button', className: 'item', 'aria-current': String(S.sel === i.id), onclick: () => view(i.id, up) }, face(i), h('span', { className: 'txt' }, h('b', {}, i.title), h('small', {}, t)), end);
-const sub = i => isOld(i) ? 'Eski müşteri' : endOf(i) ? `${trDate(endOf(i))}, ${left(i)}` : i.f.user || i.f.host || i.f.bank || i.f.dom || i.f.ssid || i.f.url || T[i.type][0];
+const sub = i => i.type === 'urun' ? `${buyers(i.title).length} müşteri${i.f.fee ? `, ${tl(i.f.fee, kurOf(i))} ${low(i.f.per)}` : ''}` : isOld(i) ? 'Eski müşteri' : endOf(i) ? `${trDate(endOf(i))}, ${left(i)}` : i.f.pack || i.f.user || i.f.host || i.f.bank || i.f.dom || i.f.ssid || i.f.url || T[i.type][0];
 function drawList() {
   const n = s => String(s).toLocaleLowerCase('tr'), q = n(S.q || '');
   const pub = i => [i.title, T[i.type][0], ...T[i.type][1].filter(f => !['pw', 'area'].includes(f[2])).map(f => i.f[f[0]] || '')].join(' ');
-  const l = S.data.items.filter(i => (!T[S.cat] || i.type === S.cat) && n(pub(i)).includes(q)).sort((a, b) => a.title.localeCompare(b.title, 'tr'));
-  listEl.replaceChildren(...l.map(i => row(i, sub(i), pill(i))));
-  if (!l.length) listEl.append(q ? h('p', { className: 'empty' }, 'Eşleşen kayıt yok.') : empty());
+  const l = S.data.items.filter(i => (!T[S.cat] || i.type === S.cat) && inPack(i) && n(pub(i)).includes(q)).sort((a, b) => a.title.localeCompare(b.title, 'tr'));
+  packFilter(); listEl.replaceChildren(...(S.cat === 'musteri' && S.pack && l.length ? [packSum(l)] : []), ...l.map(i => row(i, sub(i), pill(i))));
+  if (!l.length) listEl.append(q || (S.cat === 'musteri' && S.pack) ? h('p', { className: 'empty' }, 'Eşleşen kayıt yok.') : empty());
 }
 function empty() {
   const t = T[S.cat];
@@ -350,7 +351,7 @@ function view(id, up = null) {
   const i = S.data.items.find(x => x.id === id), cust = i.type === 'musteri'; S.sel = id; drawList();
   const fld = (label, v, type) => {
     if (!v) return null;
-    const plain = type === 'date' || type === 'num' || Array.isArray(type);
+    const plain = type === 'pack' || type === 'date' || type === 'num' || Array.isArray(type);
     if (type === 'date') v = trDate(v); if (type === 'num') v = tl(v, '');
     const sec = type === 'pw' || type === 'area', val = h('div', { className: 'val' + (sec ? ' mono' : '') }, sec ? '••••••••••' : v);
     return h('div', { className: 'field' }, h('div', {}, h('div', { className: 'mut' }, label), val), sec && eye(on => { val.textContent = on ? v : '••••••••••'; }),
@@ -361,7 +362,7 @@ function view(id, up = null) {
   const fields = [...T[i.type][1].filter(f => !shown.includes(f[0])).map(([k, l, t]) => fld(l, i.f[k], t)), ...i.x.map(x => fld(x.l, x.v, 'pw')), fld('Not', i.note, 'area')].filter(Boolean);
   pane(true, '', tbtn('Düzenle', 'pencil', () => edit(i), 'soft'),
     h('div', { className: 'who' }, face(i), h('div', {}, h('h2', {}, i.title), h('p', { className: 'mut' }, `${T[i.type][0]}, son değişiklik ${new Date(i.at).toLocaleDateString('tr-TR')}`), pill(i))),
-    cust && quick(i), cust && member(i), fields.length && h('section', {}, fields),
+    cust && quick(i), cust && member(i), i.type === 'urun' && productPage(i), fields.length && h('section', {}, fields),
     cust && linked(i), own && h('section', { className: 'rows' }, h('h3', {}, 'Bağlı müşteri'), row(own, sub(own), pill(own))),
     (i.hist || []).length > 0 && h('details', {}, h('summary', {}, icon('history'), `Eski şifreler (${i.hist.length})`), [...i.hist].reverse().map(q => fld(`${q.l}, ${trDate(q.d)} tarihine kadar`, q.v, 'pw'))),
     h('div', { className: 'row end' },
@@ -472,27 +473,28 @@ function member(i) {
 }
 const money = () => h('input', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' });
 const amount = i => { const v = Math.round(100 * Number(i.value)) / 100; if (!(v > 0)) throw Error('Geçerli bir tutar yaz.'); return v; };
-function edit(item, want, cust = item?.cust || '') {
+function edit(item, want, cust = item?.cust || '', first) {
   let type = item?.type || want || (T[S.cat] ? S.cat : S.cat === 'takip' && small.matches ? 'musteri' : 'giris');
   const HEAD = { who: 'İletişim', pack: 'Üyelik ve ödeme', admin: 'Giriş bilgileri' };
-  const vals = { ...(item?.f || {}) }, extra = structuredClone(item?.x || []);
+  const vals = { ...(item?.f || {}), ...first }, extra = structuredClone(item?.x || []);
   const title = h('input', { value: item?.title || '', autocomplete: 'off' }), note = h('textarea', { value: item?.note || '' });
   const own = h('select', {}, h('option', { value: '' }, 'Yok'), S.data.items.filter(i => i.type === 'musteri').sort((a, b) => a.title.localeCompare(b.title, 'tr')).map(i => h('option', { value: i.id, selected: i.id === cust }, i.title)));
   const ownBox = h('label', {}, 'Bağlı müşteri', own);
-  const box = h('div', { className: 'grid' }), xbox = h('div');
+  const titleBox = h('label', {}, 'Başlık', title), box = h('div', { className: 'grid' }), xbox = h('div');
   const area = (v, on) => { const t = h('textarea', { value: v, spellcheck: false, className: 'mono masked', oninput: () => on(t.value), onfocus: () => t.classList.remove('masked'), onblur: () => t.classList.add('masked') }); return t; };
   const fields = () => {
     const all = T[type][1], cut = type === 'musteri' ? all.findIndex(f => f[0] === 'admin') : all.length, rest = all.slice(cut);
-    ownBox.hidden = type === 'musteri' || own.options.length < 2;
+    titleBox.firstChild.data = type === 'urun' ? 'Ürün adı' : 'Başlık'; title.setAttribute('aria-label', titleBox.firstChild.data); ownBox.hidden = ['musteri', 'urun'].includes(type) || own.options.length < 2;
     box.replaceChildren(...all.slice(0, cut).flatMap(f => type === 'musteri' && HEAD[f[0]] ? [h('h3', {}, HEAD[f[0]]), one(f)] : [one(f)]),
       ...(rest.length ? [h('details', { open: rest.some(f => vals[f[0]]) }, h('summary', {}, 'Site giriş bilgileri', icon('chevron-right')), rest.map(one))] : []));
   };
   const one = ([k, l, t]) => {
     const on = v => vals[k] = v;
+    if (t === 'pack') return packField(vals, fields);
     if (t === 'area') return h('label', {}, l, area(vals[k] || '', on));
     if (Array.isArray(t)) { vals[k] ||= t[0]; return h('label', { className: 'half' }, l, h('select', { onchange: e => on(e.target.value) }, t.map(o => h('option', { value: o, selected: o === vals[k] }, o)))); }
     const i = (t === 'pw' ? secretIn : p => h('input', { autocomplete: 'off', ...p }))({ ...(t === 'date' && (!vals[k] || ISO.test(vals[k])) ? { type: 'date' } : t === 'num' ? { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' } : {}), value: vals[k] || '', oninput: () => on(i.value) });
-    if (t !== 'pw') return h('label', { className: (t === 'date' || k === 'fee') && type === 'musteri' ? 'half' : '' }, l, i);
+    if (t !== 'pw') return h('label', { className: ((t === 'date' || k === 'fee') && type === 'musteri') || type === 'urun' ? 'half' : '' }, l, i);
     const w = withShow(i);
     if (['pass', 'admin', 'phrase'].includes(k)) w.append(btn('Üret', () => { i.value = genPassword(20, true); on(i.value); w.eye.flip(true); dirty = true; }));
     return h('label', {}, l, w);
@@ -502,18 +504,20 @@ function edit(item, want, cust = item?.cust || '') {
     return h('div', { className: 'row' }, a, withShow(b), btn('Kaldır', () => { extra.splice(n, 1); extras(); }));
   }));
   const sel = h('select', { onchange: () => { for (const [k, , t] of T[type][1]) if (Array.isArray(t) && !item?.f[k]) delete vals[k]; type = sel.value; fields(); } }, Object.entries(T).map(([k, t]) => h('option', { value: k, selected: k === type }, t[0])));
+  if (first?.pack) vals.per ||= 'Yıllık';
   fields(); extras();
   const f0 = form([
-    h('label', {}, 'Tür', sel), h('label', {}, 'Başlık', title), ownBox, box, h('label', {}, 'Not', note), xbox,
+    h('label', {}, 'Tür', sel), titleBox, ownBox, box, h('label', {}, 'Not', note), xbox,
     h('div', { className: 'row' }, tbtn('Özel alan ekle', 'plus', () => { extra.push({ l: '', v: '' }); extras(); }), btn('Vazgeç', () => { dirty = false; item ? view(item.id) : cust ? view(cust) : back(); }))],
     'Kaydet', async () => {
       if (!title.value.trim()) throw Error('Başlık yaz.');
+      delete vals._auto; if (type === 'urun') checkProduct(title.value.trim(), item?.id);
       if (type === 'musteri' && vals.start && vals.end && vals.end < vals.start) throw Error('Bitiş tarihi başlangıçtan önce olamaz.');
       const f = Object.fromEntries(Object.entries(vals).filter(([k, v]) => v && T[type][1].some(z => z[0] === k)));
       const lost = Object.entries(vals).filter(([k, v]) => v && !(k in f)); // tür değişince veri kaybolmasın
       const old = Object.values(T).flatMap(t => t[1]);
       const x = [...extra.filter(e => e.v).map(e => ({ l: e.l || 'Özel alan', v: e.v })), ...lost.map(([k, v]) => ({ l: (T[item?.type]?.[1] || old).find(z => z[0] === k)?.[1] || k, v }))];
-      const it = { id: item?.id || crypto.randomUUID(), type, title: title.value.trim(), f, x, note: note.value, at: Date.now(), ...(type !== 'musteri' && own.value && { cust: own.value }) };
+      const it = { id: item?.id || crypto.randomUUID(), type, title: title.value.trim(), f, x, note: note.value, at: Date.now(), ...(!['musteri', 'urun'].includes(type) && own.value && { cust: own.value }) };
       const was = item && S.data.items.find(z => z.id === item.id); // eşitleme arada değiştirmiş olabilir
       if (was) {
         for (const k of ['pay', 'out', 'debt', 'rm']) if (was[k]) it[k] = structuredClone(was[k]);
@@ -521,7 +525,7 @@ function edit(item, want, cust = item?.cust || '') {
         const gone = T[was.type][1].filter(([k, , t]) => ['pw', 'area'].includes(t) && was.f[k] && was.f[k] !== it.f[k] && !it.x.some(e => e.v === was.f[k])).map(([k, l]) => ({ l, v: was.f[k], d: today() }));
         const hist = [...(was.hist || []), ...gone].slice(-10); if (hist.length) it.hist = hist;
       }
-      await commit(d => { const n = d.items.findIndex(z => z.id === it.id); n < 0 ? d.items.push(it) : d.items[n] = it; d.dirty++; return d; });
+      await commit(d => { const n = d.items.findIndex(z => z.id === it.id); n < 0 ? d.items.push(it) : d.items[n] = it; if (was && was.type === 'urun' && type === 'urun') renamePack(d, was.title, it.title); d.dirty++; return d; });
       if (T[S.cat] && S.cat !== type) S.cat = type; if (['ayar', 'denetim', 'cop', 'rapor'].includes(S.cat)) S.cat = 'hepsi';
       draw(); view(it.id, !item && it.cust ? it.cust : null); toast('Kaydedildi.');
     });

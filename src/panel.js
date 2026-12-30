@@ -41,7 +41,7 @@ addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLower
 function newItem() { // bir bölümdeysek doğrudan o tür, değilsek önce ne ekleneceğini sor
   if (T[S.cat]) return edit(null);
   const d = h('dialog', { className: 'pick', 'aria-label': 'Ne eklemek istiyorsun?', onclose: () => d.remove() }, h('h2', {}, 'Ne eklemek istiyorsun?'),
-    h('div', { className: 'types' }, Object.entries(T).map(([k, t]) => h('button', { type: 'button', className: k === 'musteri' ? 'first' : '', onclick: () => { d.close(); edit(null, k); } }, h('span', { className: 'face' }, icon(IC[k])), t[0]))), btn('Vazgeç', () => d.close(), 'wide'));
+    h('div', { className: 'types' }, Object.entries(T).map(([k, t]) => h('button', { type: 'button', className: ['musteri', 'urun'].includes(k) ? 'first' : '', onclick: () => { d.close(); edit(null, k); } }, h('span', { className: 'face' }, icon(IC[k])), t[0]))), btn('Vazgeç', () => d.close(), 'wide'));
   d.addEventListener('click', e => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal();
 }
 // Ayar grubu: başlıkta durum yazar, açık kalan grup yeniden çizimde açık kalır

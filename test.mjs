@@ -13,7 +13,7 @@ const unlock = async v => { await p.getByLabel('Ana parola', { exact: true }).fi
 await p.goto(url); await pws('kisa'); await B('Kasayı oluştur').click(); await p.getByText('en az 14').waitFor(); ok('zayıf ana parola reddedildi');
 await pws(M1); await B('Kasayı oluştur').click(); const rec1 = await conf(); ok('kasa oluştu');
 const add = async (type, title, label) => { await B('Yeni').click(); await p.locator('dialog').getByRole('button', { name: 'Giriş / Site' }).click(); await p.getByLabel('Tür').selectOption({ label: type }); await p.getByLabel('Başlık').fill(title); await p.getByLabel(label, { exact: true }).fill(SECRET); await B('Kaydet').click(); await p.getByRole('heading', { name: title }).waitFor(); };
-const types = await (async () => { await B('Yeni').click(); await p.locator('dialog').getByRole('button', { name: 'Giriş / Site' }).click(); return p.getByLabel('Tür').locator('option').allTextContents(); })(); assert.equal(types.length, 16);
+const types = await (async () => { await B('Yeni').click(); await p.locator('dialog').getByRole('button', { name: 'Giriş / Site' }).click(); return p.getByLabel('Tür').locator('option').allTextContents(); })(); assert.equal(types.length, 17);
 await add('Sunucu / SSH', 'VPS <img src=x onerror=alert(1)>', 'Parola'); await add('Kredi kartı', 'Kartım', 'Kart numarası'); await add('Sosyal medya', 'Instagram', 'Parola');
 const raw = await idb(p) + await p.evaluate(() => JSON.stringify(localStorage)); assert(raw.length > 4000); for (const s of [SECRET, 'VPS', 'Instagram', M1, rec1]) assert(!raw.includes(s)); ok('depoda düz metin yok');
 await B('Kopyala: Parola').click(); assert.equal(await p.evaluate(() => navigator.clipboard.readText()), SECRET); ok('kopyalama');
