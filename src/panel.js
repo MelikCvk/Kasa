@@ -32,6 +32,7 @@ function track() {
     h('div', { className: 'quick' }, tile('Müşteri ekle', 'Müşteri', 'user-plus', () => edit(null, 'musteri')), tile('Şifre ekle', 'Şifre', 'key-round', () => edit(null, 'giris')), tile('Kayıtlarda ara', 'Ara', 'search', findAny), tile('Aylık rapor', 'Rapor', 'chart-column', () => go('rapor'))),
     h('div', { className: 'todo' }, all.length ? h('section', { className: 'rows' }, h('h3', {}, `Yapılacaklar (${all.length})`), shown.map(jobRow), all.length > shown.length && h('div', { className: 'pad' }, btn(`Tümünü göster (${all.length})`, () => { S.allJobs = true; track(); }, 'soft')))
       : h('section', { className: 'empty' }, icon(active ? 'check' : 'users'), h('b', {}, active ? 'Bekleyen iş yok' : 'Henüz müşteri yok'), h('p', {}, active ? '30 gün içinde biten üyelik veya bekleyen ödeme görünmüyor.' : 'Müşteri ekle, bitiş tarihini ve ödemesini buradan izle.'))),
+    !products().length && h('section', { className: 'half' }, h('h3', {}, 'Ürünlerini ekle'), h('p', { className: 'mut' }, 'QR Menü, Rendy, web sitesi… Müşteride seçer, listede ona göre süzersin.'), tbtn('Hazır listeden ekle', 'package', addReady, 'soft')),
     plot && h('section', { className: 'half' }, h('h3', {}, `Son 6 ayda alınan${k === 'TL' ? '' : ` (${k})`}`), plot, say)));
   navigator.setAppBadge?.(all.length).catch(() => {}); // yalnızca sayı, isim yok
 }

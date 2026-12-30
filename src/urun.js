@@ -22,11 +22,13 @@ function newProduct(done) {
   });
 }
 // Müşteri formundaki seçim. Ücret elle yazılmadıysa seçilen ürünlerin toplamı yazılır.
-function packField(vals, redraw) {
-  const box = h('div', { className: 'packs', role: 'group', 'aria-label': 'Paket / hizmet' });
+function packField(vals, redraw, auto) {
+  const box = h('div', { className: 'packs', role: 'group', 'aria-label': 'Paket / hizmet' }), free = k => !vals[k] || vals[k] === auto[k];
   const set = list => {
-    vals.pack = list.join(', '); const l = products().filter(p => list.some(s => low(s) === low(p.title)) && Number(p.f.fee) > 0);
-    if (!vals.fee || vals.fee === vals._auto) { const k = l[0] && kurOf(l[0]), same = l.filter(p => kurOf(p) === k); vals._auto = vals.fee = l.length ? String(r2(same.reduce((a, p) => a + Number(p.f.fee), 0))) : ''; if (k) { vals.kur = k; vals.per = l[0].f.per || vals.per; } }
+    vals.pack = list.join(', '); const l = products().filter(p => list.some(s => low(s) === low(p.title))), main = l.find(p => Number(p.f.fee) > 0) || l[0], k = main && kurOf(main), same = l.filter(p => kurOf(p) === k);
+    if (free('fee') && Number(main?.f.fee) > 0) vals.kur = k;
+    for (const f of ['fee', 'cdom', 'chost']) if (free(f)) { const n = r2(same.reduce((a, p) => a + (Number(p.f[f]) || 0), 0)); vals[f] = auto[f] = n ? String(n) : ''; }
+    const per = (l.find(p => PERIOD[p.f.per]) || l[0])?.f.per; if (per && free('per')) vals.per = auto.per = per;
     dirty = true; redraw();
   };
   const on = packsOf({ f: vals });
@@ -48,4 +50,18 @@ function productPage(i) {
   const l = buyers(i.title).sort((a, b) => a.title.localeCompare(b.title, 'tr'));
   return h('section', { className: 'rows' }, h('h3', {}, `Bu ürünü alan müşteriler (${l.length})`), l.length ? packSum(l) : h('p', { className: 'mut' }, 'Müşteri eklerken veya düzenlerken bu ürünü seç.'), l.map(c => row(c, sub(c), pill(c), i.id)),
     h('div', { className: 'pad' }, tbtn('Bu ürünle müşteri ekle', 'user-plus', () => edit(null, 'musteri', '', { pack: i.title }), 'soft')));
+}
+// cevikpos.com'da herkese açık yazan ürün ve hizmetler. Fiyatlar sitede olmadığı için burada da yok.
+const HAZIR = [['Ürünler', 'Yıllık', ['İadeGo', 'QR Menü', 'Online Davetiye', 'Rendy', 'FirmaRadar', 'ÇevikPOS']],
+  ['Web hizmetleri', 'Tek seferlik', ['Kurumsal web sitesi', 'E-ticaret sitesi', 'Tanıtım sitesi', 'Özel yazılım', 'Stok takip programı', 'Mobil uygulama']], ['Yıllık hizmetler', 'Yıllık', ['Alan adı ve hosting', 'Bakım ve destek']]];
+const readyLeft = () => { const have = new Set(products().map(p => low(p.title))); return HAZIR.map(([t, per, l]) => [t, per, l.filter(s => !have.has(low(s)))]).filter(g => g[2].length); };
+function addReady() {
+  const rows = [], groups = readyLeft().map(([t, per, l]) => [h('h3', {}, t), l.map(s => {
+    const c = h('input', { type: 'checkbox', checked: s !== 'ÇevikPOS' }), n = money(); n.placeholder = 'Ücret (TL)'; n.setAttribute('aria-label', `${s} ücreti`); n.addEventListener('input', () => { if (n.value) c.checked = true; });
+    rows.push([s, per, c, n]); return h('div', { className: 'pickrow' }, h('label', {}, c, h('span', {}, s)), n); })]);
+  askForm('Hazır ürünlerim', [h('p', { className: 'mut' }, 'Satmadığının işaretini kaldır. Ücreti boş bırakıp sonra da yazabilirsin.'), ...groups.flat(2)], 'İşaretlileri ekle', async () => {
+    const add = rows.filter(r => r[2].checked).map(([title, per, , n]) => ({ id: crypto.randomUUID(), type: 'urun', title, f: { ...(n.value !== '' && { fee: String(amount(n)) }), kur: 'TL', per }, x: [], note: '', at: Date.now() }));
+    if (!add.length) throw Error('En az bir ürün işaretle.');
+    await commit(d => (d.items.push(...add), d.dirty += add.length, d)); S.sel = null; go('urun'); toast(`${add.length} ürün eklendi.`);
+  });
 }
