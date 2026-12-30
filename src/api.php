@@ -25,8 +25,23 @@ function db(): PDO {
     $db = new PDO('sqlite:' . dbFile(), null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]);
     $db->exec('PRAGMA secure_delete = ON');
     $db->exec('CREATE TABLE IF NOT EXISTS takvim (id INTEGER PRIMARY KEY CHECK (id = 1), kod TEXT NOT NULL, gunler TEXT NOT NULL)');
+    $db->exec('CREATE TABLE IF NOT EXISTS gecmis (gun TEXT PRIMARY KEY, veri TEXT NOT NULL)');
+    $db->exec('CREATE TABLE IF NOT EXISTS posta (id INTEGER PRIMARY KEY CHECK (id = 1), adres TEXT NOT NULL, onay INTEGER NOT NULL, kod TEXT, deneme INTEGER NOT NULL, istek INTEGER NOT NULL, son INTEGER NOT NULL, sira INTEGER NOT NULL, hata INTEGER NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS kasa (id INTEGER PRIMARY KEY CHECK (id = 1), kod TEXT NOT NULL, rev INTEGER NOT NULL, veri TEXT, zaman TEXT NOT NULL)');
     return $db;
+}
+
+// Yedek günü Türkiye saatine göredir
+function gun(string $t = 'now'): string { return (new DateTime($t))->setTimezone(new DateTimeZone('Europe/Istanbul'))->format('Y-m-d'); }
+
+function mektup(string $to, string $subject, string $text, ?string $file = null): bool {
+    $host = strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]);
+    if (!preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/D', $host)) return false;
+    $b = 'kasa-' . bin2hex(random_bytes(12));
+    $part = fn(string $head, string $body) => "--$b\r\n$head\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($body), 76, "\r\n");
+    $m = $part('Content-Type: text/plain; charset=utf-8', $text);
+    if ($file !== null) { $n = 'kasa-' . gun() . '.kasa'; $m .= $part("Content-Type: application/octet-stream; name=\"$n\"\r\nContent-Disposition: attachment; filename=\"$n\"", $file); }
+    return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $m . "--$b--\r\n", ['From' => "Kasa <kasa@$host>", 'MIME-Version' => '1.0', 'Content-Type' => "multipart/mixed; boundary=\"$b\""]);
 }
 
 // Takvim uygulamalarının çektiği salt okunur adres. İçinde yalnızca günler vardır, müşteri adı yoktur.
@@ -62,7 +77,7 @@ try {
 
     $db = db();
     $db->exec('BEGIN IMMEDIATE');
-    $row = $db->query('SELECT kod, rev, veri FROM kasa WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+    $row = $db->query('SELECT kod, rev, veri, zaman FROM kasa WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
     $hash = hash('sha256', $code);
     $act = $in['is'] ?? '';
 
@@ -81,9 +96,60 @@ try {
         if (($in['rev'] ?? null) !== $rev) out(['hata' => 'eski']); // arada başka cihaz yazmış
         $v = is_string($in['veri'] ?? null) ? json_decode($in['veri'], true) : null;
         if (!is_array($v) || ($v['app'] ?? '') !== 'kasa' || !isset($v['data']['ct'], $v['pw']['ct'])) out(['hata' => 'istek']);
+        // Günün son hali saklanır. Ana parola değiştiyse eski parolayla açılan kopyalar tutulmaz.
+        $old = $row['veri'] === null ? null : json_decode($row['veri'], true);
+        $new = $old !== null && ($old['pw']['ct'] ?? '') !== $v['pw']['ct'];
+        if ($new) { $db->exec('DELETE FROM gecmis'); }
+        elseif ($old !== null) $db->prepare('INSERT OR IGNORE INTO gecmis VALUES (?, ?)')->execute([gun($row['zaman']), $row['veri']]);
+        $db->prepare('INSERT OR REPLACE INTO gecmis VALUES (?, ?)')->execute([gun(), $in['veri']]);
+        $db->exec('DELETE FROM gecmis WHERE gun NOT IN (SELECT gun FROM gecmis ORDER BY gun DESC LIMIT 30)');
+        $due = (bool) $db->query('SELECT 1 FROM posta WHERE onay = 1 AND sira <= ' . time())->fetchColumn() || ($new && $db->query('SELECT 1 FROM posta WHERE onay = 1')->fetchColumn());
+        if ($new) $db->exec('UPDATE posta SET sira = 0');
         $db->prepare('UPDATE kasa SET rev = ?, veri = ?, zaman = ? WHERE id = 1')->execute([$rev + 1, $in['veri'], gmdate('c')]);
         $db->exec('COMMIT');
-        out(['rev' => $rev + 1]);
+        out(['rev' => $rev + 1, 'posta' => $due]);
+    }
+    if ($act === 'durum') {
+        $p = $db->query('SELECT adres, onay, son, hata FROM posta')->fetch(PDO::FETCH_ASSOC);
+        out(['gunler' => $db->query('SELECT gun FROM gecmis ORDER BY gun DESC')->fetchAll(PDO::FETCH_COLUMN),
+            'posta' => $p ? ['adres' => $p['adres'], 'onay' => (bool) $p['onay'], 'son' => $p['son'] * 1000, 'hata' => (bool) $p['hata']] : null]);
+    }
+    if ($act === 'gun') {
+        $q = $db->prepare('SELECT veri FROM gecmis WHERE gun = ?'); $q->execute([is_string($in['gun'] ?? null) ? $in['gun'] : '']);
+        $v = $q->fetchColumn();
+        out($v === false ? ['hata' => 'gunyok'] : ['veri' => $v]);
+    }
+    if ($act === 'posta') { // adres, gelen kod yazılınca etkinleşir
+        $to = $in['adres'] ?? null;
+        if ($to === null) { $db->exec('DELETE FROM posta'); $db->exec('COMMIT'); out(['rev' => $rev]); }
+        if (!is_string($to) || strlen($to) > 254 || !filter_var($to, FILTER_VALIDATE_EMAIL)) out(['hata' => 'adres']);
+        if ((int) $db->query('SELECT istek FROM posta')->fetchColumn() > time() - 60) out(['hata' => 'bekle']);
+        $pin = (string) random_int(100000, 999999);
+        $db->exec('DELETE FROM posta');
+        $db->prepare('INSERT INTO posta VALUES (1, ?, 0, ?, 0, ?, 0, 0, 0)')->execute([$to, hash('sha256', $pin . $hash), time()]);
+        if (!mektup($to, 'Kasa onay kodu', "Kasa onay kodun: $pin\r\n\r\nKod 30 dakika geçerlidir. Bunu sen istemediysen bu e-postayı sil.\r\n")) out(['hata' => 'posta']);
+        $db->exec('COMMIT');
+        out(['rev' => $rev]);
+    }
+    if ($act === 'onay') {
+        $p = $db->query('SELECT * FROM posta')->fetch(PDO::FETCH_ASSOC);
+        if (!$p || $p['kod'] === null || $p['deneme'] >= 5 || $p['istek'] < time() - 1800) out(['hata' => 'yanlis']);
+        $good = is_string($in['kod'] ?? null) && hash_equals($p['kod'], hash('sha256', $in['kod'] . $hash));
+        $db->exec($good ? 'UPDATE posta SET onay = 1, kod = NULL, istek = 0' : 'UPDATE posta SET deneme = deneme + 1');
+        $db->exec('COMMIT');
+        out($good ? ['rev' => $rev] : ['hata' => 'yanlis']);
+    }
+    if ($act === 'postala') {
+        $p = $db->query('SELECT * FROM posta WHERE onay = 1')->fetch(PDO::FETCH_ASSOC); $now = ($in['simdi'] ?? false) === true;
+        if (!$p || $row['veri'] === null || (!$now && $p['sira'] > time())) out(['rev' => $rev]);
+        if ($now && $p['istek'] > time() - 60) out(['hata' => 'bekle']);
+        // Sıra önce ayrılır: iki cihaz aynı anda isterse tek e-posta gider
+        $db->exec('UPDATE posta SET hata = 0, istek = ' . time() . ', sira = ' . (time() + 7 * 86400));
+        $db->exec('COMMIT');
+        $url = 'https://' . ($_SERVER['HTTP_HOST'] ?? '') . '/';
+        $sent = mektup($p['adres'], 'Kasa yedeğin, ' . date('d.m.Y', strtotime(gun())), "Kasanın şifreli yedeği ektedir.\r\n\r\nTelefonun kaybolursa:\r\n1. Ekteki dosyayı indir.\r\n2. $url adresini aç, \"Yedekten geri yükle\"yi seç.\r\n3. Ana parolanı veya kurtarma anahtarını yaz.\r\n\r\nDosya şifrelidir. Ana parolanı veya kurtarma anahtarını bu e-posta kutusunda saklama.\r\n", $row['veri']);
+        $db->exec($sent ? 'UPDATE posta SET son = ' . time() : 'UPDATE posta SET hata = 1, istek = 0, sira = ' . (time() + 86400));
+        out($sent ? ['rev' => $rev] : ['hata' => 'posta']);
     }
     if ($act === 'takvim') {
         $db->exec('DELETE FROM takvim');
@@ -97,8 +163,7 @@ try {
         out(['rev' => $rev]);
     }
     if ($act === 'sil') {
-        $db->exec('DELETE FROM takvim');
-        $db->exec('DELETE FROM kasa');
+        foreach (['takvim', 'gecmis', 'posta', 'kasa'] as $t) $db->exec("DELETE FROM $t");
         $db->exec('COMMIT');
         out(['rev' => 0]);
     }

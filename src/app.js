@@ -580,7 +580,7 @@ function settings() {
           await commit(d => (d.backup = Date.now(), d.dirty = 0, d));
         } catch (e) { return toast(e.name === 'AbortError' ? 'Yedek alınmadı.' : e.message); }
         draw(); settings(); toast('Yedek indirildi.');
-      }, 'main'), btn('Yedekten geri yükle', restore))),
+      }, 'main'), btn('Yedekten geri yükle', restore))), serverCard(),
     h('section', {}, h('h3', {}, 'Telefon ve bilgisayarı birleştir'), h('p', { className: 'mut' }, 'Diğer cihazda yedek al, dosyayı buraya getir ve seç. Aynı kaydın en yeni hali kalır, hiçbir kayıt tekrarlanmaz.'),
       h('div', { className: 'row' }, btn('Yedekle birleştir', merge)))),
     web && group('hatir', 'calendar-plus', 'Otomatik hatırlatma', st?.cal ? 'Açık' : 'Kapalı', calCard()),
@@ -593,7 +593,7 @@ function settings() {
       h('div', { className: 'row' }, btn('Şifre dosyasını seç', importCsv, 'main')))),
     group('guven', 'lock', 'Güvenlik', `${S.data.lockMin} dakika sonra kilitlenir`, bioCard(),
     h('section', {}, h('h3', {}, 'Otomatik kilit'), h('label', {}, 'Hareketsizlik süresi', m)),
-    h('section', {}, h('h3', {}, 'Ana parolayı değiştir'), h('p', { className: 'mut' }, 'Yeni bir kurtarma anahtarı da üretilir. Eski yedekler eski parolayla açılmaya devam eder, onları sil.'),
+    h('section', {}, h('h3', {}, 'Ana parolayı değiştir'), h('p', { className: 'mut' }, 'Yeni bir kurtarma anahtarı da üretilir. Eski yedekler eski parolayla açılmaya devam eder, onları e-postandan da sil. Sunucudaki eski günler kendiliğinden silinir.'),
       form([h('label', {}, 'Mevcut ana parola', withShow(p))], 'Devam et', async () => {
         await openVault(S.vault, p.value);
         if (S.data.sync && web) { await sync(); if (netState.err) throw Error(`Önce eşitleme tamamlanmalı. ${netState.err}`); }
@@ -667,7 +667,7 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfor
 let installer = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; const b = document.getElementById('kur'); if (b) b.hidden = false; });
 addEventListener('appinstalled', () => gate(h('h1', {}, 'Kasa kuruldu'), h('p', {}, 'Bu sekmeyi kapat ve Kasa simgesine dokunarak aç.')));
-if (web) navigator.serviceWorker?.register('sw.js').catch(() => toast('Çevrimdışı kullanım hazırlanamadı.'));
+if (web) navigator.serviceWorker?.register('sw.js').then(r => { let t = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - t > 6e5) { t = Date.now(); r.update().catch(() => {}); } }); }).catch(() => toast('Çevrimdışı kullanım hazırlanamadı.'));
 function install() { // iPhone'da ana ekran uygulamasının deposu Safari'den ayrıdır: önce kur, sonra kasa oluştur
   gate(h('h1', {}, 'Kasa’yı telefonuna kur'), h('p', {}, isIOS ? 'Safari’de Paylaş düğmesine dokun, Ana Ekrana Ekle’yi seç. Sonra Kasa’yı ana ekrandaki simgesinden aç.'
       : 'Aşağıdaki düğmeye dokun. Düğme görünmüyorsa Chrome menüsünden Ana ekrana ekle’yi seç.'),

@@ -1,7 +1,7 @@
 // --- Eşitleme (yalnızca web sürümü) ---
 // Sunucu şifreli dosyayı ve sıra numarasını tutar. Birleştirme cihazda, açık veriyle yapılır.
 const web = location.protocol !== 'file:';
-const NET = { kod: 'Eşitleme kodu geçersiz.', bos: 'Sunucuda kasa yok.', dolu: 'Bu sunucuda zaten bir kasa var. Diğer cihazındaki eşitleme koduyla bağlan.', klasor: 'Sunucu veri klasörünü oluşturamadı. Klasör yazma iznini kontrol et.', sqlite: 'Sunucuda SQLite kapalı. Plesk PHP ayarlarından pdo_sqlite eklentisini aç.', buyuk: 'Kasa sunucu için çok büyük.' };
+const NET = { kod: 'Eşitleme kodu geçersiz.', bos: 'Sunucuda kasa yok.', dolu: 'Bu sunucuda zaten bir kasa var. Diğer cihazındaki eşitleme koduyla bağlan.', klasor: 'Sunucu veri klasörünü oluşturamadı. Klasör yazma iznini kontrol et.', sqlite: 'Sunucuda SQLite kapalı. Plesk PHP ayarlarından pdo_sqlite eklentisini aç.', buyuk: 'Kasa sunucu için çok büyük.', posta: 'Sunucu e-posta gönderemedi. Plesk’te bu alan adı için posta hizmeti açık mı?', adres: 'E-posta adresi geçersiz.', yanlis: 'Kod yanlış veya süresi doldu. E-postayı kaldırıp yeniden kod iste.', bekle: 'Az önce gönderildi. Bir dakika sonra yeniden dene.', gunyok: 'O günün yedeği artık yok.' };
 let prevDek = null; // parola bu oturumda değiştiyse sunucudaki eski kopyayı açmak için
 let net = { rev: null, remote: null, wrap: null }, netBusy = null, netAgain = false, netTimer = null, netState = { t: 0, err: '', need: null };
 async function api(is, code, body = {}) {
@@ -67,7 +67,7 @@ async function syncOnce() {
     net.rev = r.rev; await busy.catch(() => {}); if (!S?.data.sync) return;
     const mine = norm(S.data), vault = S.vault;
     if (mine === net.remote && vault.pw.ct === net.wrap) return syncCal();
-    try { net.rev = (await api('koy', code, { rev: net.rev, veri: JSON.stringify(vault) })).rev; net.remote = mine; net.wrap = vault.pw.ct; }
+    try { const k = await api('koy', code, { rev: net.rev, veri: JSON.stringify(vault) }); net.rev = k.rev; if (k.posta) weekly(); net.remote = mine; net.wrap = vault.pw.ct; }
     catch (e) { if (e.net !== 'eski') throw e; continue; }
     return syncCal();
   }
@@ -112,7 +112,7 @@ async function startSync() {
   } catch (e) { toast(e.message); }
 }
 async function stopSync() {
-  if (!await ask('Eşitleme kapatılsın mı?', 'Sunucudaki şifreli kopya silinir. Bu cihazdaki kayıtların kalır, diğer cihazlar artık eşitlenmez.', 'Evet, kapat', true)) return;
+  if (!await ask('Eşitleme kapatılsın mı?', 'Sunucudaki şifreli kopya, günlük yedekler ve kurtarma e-postası silinir. Bu cihazdaki kayıtların kalır, diğer cihazlar artık eşitlenmez.', 'Evet, kapat', true)) return;
   try {
     clearTimeout(netTimer); await netBusy;
     try { await api('sil', S.data.sync.code); calSent = null; } catch (e) { if (!['kod', 'bos'].includes(e.net)) throw e; }

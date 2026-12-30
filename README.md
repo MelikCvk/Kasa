@@ -12,7 +12,7 @@ Veriler yalnızca cihazda, ana parolayla şifrelenmiş olarak durur. Eşitleme a
 ## Derleme ve test
     npm ci
     npm run build
-    node test.mjs && node test-telefon.mjs && node test-yeni.mjs && node test-depo.mjs && node test-mobil.mjs && node test-esitleme.mjs && node test-ozellik.mjs && node test-rapor.mjs && node test-panel.mjs && node test-urun.mjs && node test-masraf.mjs
+    node test.mjs && node test-telefon.mjs && node test-yeni.mjs && node test-depo.mjs && node test-mobil.mjs && node test-esitleme.mjs && node test-ozellik.mjs && node test-rapor.mjs && node test-panel.mjs && node test-urun.mjs && node test-masraf.mjs && node test-yedek.mjs
 
 Testler için Playwright ve Chromium gerekir.
 
@@ -27,6 +27,9 @@ Testler için Playwright ve Chromium gerekir.
 Güncellemek için: `git subtree push --prefix telefon origin yayin`
 
 Windows (IIS) sunucuda `.htaccess` etkisizdir, ayrıca bir ayar gerekmez.
+
+## Sunucu yedeği ve kurtarma e-postası
+Sunucu her günün son şifreli halini 30 gün saklar. Onaylanan e-posta adresine haftada bir şifreli yedek gider. E-posta için PHP `mail()` çalışmalıdır; gönderen adres `kasa@<alan adı>` olur.
 
 ## Asla depoya koyma
 Yedek (`.kasa`), parola listesi (`.csv`), sunucu şifresi veya kurtarma anahtarı.
