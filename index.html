@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UHlP3Uyzw80m/ny3dNAYAXt8nM93yaQZgJGTfAc0Ucs=' 'wasm-unsafe-eval'; style-src 'sha256-bmkOrkqceANEvQEBKtHK8JlDYnkRQgf+A1PiLvnJqck='; base-uri 'none'; form-action 'none'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self'">
+<html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-n4okILtIEynAqFJ7uTrAHjwZOJiVjrt01OIIvWAaTjs=' 'wasm-unsafe-eval'; style-src 'sha256-bmkOrkqceANEvQEBKtHK8JlDYnkRQgf+A1PiLvnJqck='; base-uri 'none'; form-action 'none'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Kasa</title>
 <meta name="robots" content="noindex"><meta name="theme-color" content="#f3f4f2"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Kasa">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
@@ -223,7 +223,7 @@ function genPhrase() {
 // --- Eşitleme (yalnızca web sürümü) ---
 // Sunucu şifreli dosyayı ve sıra numarasını tutar. Birleştirme cihazda, açık veriyle yapılır.
 const web = location.protocol !== 'file:';
-const NET = { kod: 'Eşitleme kodu geçersiz.', bos: 'Sunucuda kasa yok.', dolu: 'Bu sunucuda zaten bir kasa var. Diğer cihazındaki eşitleme koduyla bağlan.', klasor: 'Sunucu veri klasörünü oluşturamadı. Klasör yazma iznini kontrol et.', sqlite: 'Sunucuda SQLite kapalı. Plesk PHP ayarlarından pdo_sqlite eklentisini aç.', buyuk: 'Kasa sunucu için çok büyük.' };
+const NET = { kod: 'Eşitleme kodu geçersiz.', bos: 'Sunucuda kasa yok.', dolu: 'Bu sunucuda zaten bir kasa var. Diğer cihazındaki eşitleme koduyla bağlan.', klasor: 'Sunucu veri klasörünü oluşturamadı. Klasör yazma iznini kontrol et.', sqlite: 'Sunucuda SQLite kapalı. Plesk PHP ayarlarından pdo_sqlite eklentisini aç.', buyuk: 'Kasa sunucu için çok büyük.', posta: 'Sunucu e-posta gönderemedi. Plesk’te bu alan adı için posta hizmeti açık mı?', adres: 'E-posta adresi geçersiz.', yanlis: 'Kod yanlış veya süresi doldu. E-postayı kaldırıp yeniden kod iste.', bekle: 'Az önce gönderildi. Bir dakika sonra yeniden dene.', gunyok: 'O günün yedeği artık yok.' };
 let prevDek = null; // parola bu oturumda değiştiyse sunucudaki eski kopyayı açmak için
 let net = { rev: null, remote: null, wrap: null }, netBusy = null, netAgain = false, netTimer = null, netState = { t: 0, err: '', need: null };
 async function api(is, code, body = {}) {
@@ -289,7 +289,7 @@ async function syncOnce() {
     net.rev = r.rev; await busy.catch(() => {}); if (!S?.data.sync) return;
     const mine = norm(S.data), vault = S.vault;
     if (mine === net.remote && vault.pw.ct === net.wrap) return syncCal();
-    try { net.rev = (await api('koy', code, { rev: net.rev, veri: JSON.stringify(vault) })).rev; net.remote = mine; net.wrap = vault.pw.ct; }
+    try { const k = await api('koy', code, { rev: net.rev, veri: JSON.stringify(vault) }); net.rev = k.rev; if (k.posta) weekly(); net.remote = mine; net.wrap = vault.pw.ct; }
     catch (e) { if (e.net !== 'eski') throw e; continue; }
     return syncCal();
   }
@@ -334,7 +334,7 @@ async function startSync() {
   } catch (e) { toast(e.message); }
 }
 async function stopSync() {
-  if (!await ask('Eşitleme kapatılsın mı?', 'Sunucudaki şifreli kopya silinir. Bu cihazdaki kayıtların kalır, diğer cihazlar artık eşitlenmez.', 'Evet, kapat', true)) return;
+  if (!await ask('Eşitleme kapatılsın mı?', 'Sunucudaki şifreli kopya, günlük yedekler ve kurtarma e-postası silinir. Bu cihazdaki kayıtların kalır, diğer cihazlar artık eşitlenmez.', 'Evet, kapat', true)) return;
   try {
     clearTimeout(netTimer); await netBusy;
     try { await api('sil', S.data.sync.code); calSent = null; } catch (e) { if (!['kod', 'bos'].includes(e.net)) throw e; }
@@ -689,6 +689,64 @@ function addReady() {
     if (!add.length) throw Error('En az bir ürün işaretle.');
     await commit(d => (d.items.push(...add), d.dirty += add.length, d)); S.sel = null; go('urun'); toast(`${add.length} ürün eklendi.`);
   });
+}
+
+// --- Sunucudaki günlük yedekler ve kurtarma e-postası ---
+// Sunucu her günün son halini şifreli saklar; açma ve karşılaştırma yalnızca bu cihazda yapılır.
+const gunAdi = g => new Date(g + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+const sade = i => { const { at, del, ...x } = i; return JSON.stringify(byKey({ ...x, f: byKey(Object.fromEntries(Object.entries(x.f || {}).filter(e => e[1] !== ''))) })); };
+const weekly = () => { if (S?.data.sync) api('postala', S.data.sync.code).catch(() => {}); };
+
+function diffDay(old) { // o günkü halden bugün eksik veya farklı olanlar
+  const now = new Map(S.data.items.map(i => [i.id, i]));
+  return { lost: old.items.filter(i => !now.has(i.id)), diff: old.items.filter(i => now.has(i.id) && sade(now.get(i.id)) !== sade(i)) };
+}
+function bringBack(d, list) {
+  const t = Date.now(), ids = new Map();
+  for (const x of list) {
+    const it = structuredClone(x), i = d.items.findIndex(z => z.id === x.id); it.at = Math.max(t, (d.gone?.[x.id] || 0) + 1, (d.wiped?.[x.id] || 0) + 1);
+    if (i >= 0) { // şimdiki hali çöpe gider; dönen kayıt yeni kimlik alır ki eşitleme ikisini karıştırmasın
+      const [cur0] = d.items.splice(i, 1), del = Math.max(t, cur0.at + 1); it.id = crypto.randomUUID(); ids.set(x.id, it.id);
+      (d.trash ||= []).push({ ...cur0, del }); (d.gone ||= {})[x.id] = del;
+    } else { d.trash = (d.trash || []).filter(z => z.id !== x.id); delete d.gone?.[x.id]; }
+    d.items.push(it);
+  }
+  for (const i of d.items) if (ids.has(i.cust)) { i.cust = ids.get(i.cust); i.at = Math.max(t, i.at + 1); }
+  d.dirty += list.length; return d;
+}
+async function openDay(g) {
+  try {
+    const v = checkVault(JSON.parse((await api('gun', S.data.sync.code, { gun: g })).veri)); let old;
+    try { old = await openData(S.dek, v); } catch { throw Error('Bu yedek eski ana parolayla şifrelenmiş, açılamıyor.'); }
+    const { lost, diff } = diffDay(old), rows = [];
+    if (!lost.length && !diff.length) return toast('O günden beri eksilen veya değişen kayıt yok.');
+    const list = (t, why, l, on) => l.length ? [h('h3', {}, `${t} (${l.length})`), h('p', { className: 'mut' }, why), ...l.map(i => { const c = h('input', { type: 'checkbox', checked: on }); rows.push([i, c]); return h('div', { className: 'pickrow' }, h('label', {}, c, h('span', {}, `${i.title}, ${T[i.type]?.[0] || 'Kayıt'}`))); })] : [];
+    askForm(gunAdi(g), [...list('Şimdi olmayanlar', 'O gün vardı, sonra silindi.', lost, true), ...list('Sonradan değişenler', 'İşaretlersen o günkü hali gelir, şimdiki hali çöp kutusuna gider.', diff, false)], 'İşaretlileri geri getir', async () => {
+      const pick = rows.filter(r => r[1].checked).map(r => r[0]); if (!pick.length) throw Error('En az bir kayıt işaretle.');
+      await commit(d => bringBack(d, pick)); draw(); toast(`${pick.length} kayıt geri geldi.`);
+    });
+  } catch (e) { toast(e.message); }
+}
+function serverCard() {
+  if (!web) return null;
+  const box = h('div'), code = S.data.sync?.code;
+  if (!code) return h('section', {}, h('h3', {}, 'Sunucu yedeği ve kurtarma e-postası'), h('p', { className: 'mut' }, 'Son 30 günü sunucun saklar, her hafta e-postana şifreli yedek gelir. Önce Cihaz eşitlemeyi aç.'));
+  const load = async () => { try { paintIt(await api('durum', code)); } catch (e) { box.replaceChildren(h('section', {}, h('h3', {}, 'Sunucu yedeği'), h('p', { className: 'mut', role: 'status' }, e.message), h('div', { className: 'row' }, btn('Yeniden dene', load)))); } };
+  const step = async (is, body, msg) => { try { await api(is, code, body); toast(msg); } catch (e) { toast(e.message); } await load(); };
+  const paintIt = s => {
+    const sel = h('select', {}, s.gunler.map(g => h('option', { value: g }, gunAdi(g)))), p = s.posta;
+    const mail = h('input', { type: 'email', autocomplete: 'email', inputMode: 'email', placeholder: 'ornek@gmail.com' }), kod = h('input', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6 });
+    const drop = () => btn('E-postayı kaldır', () => step('posta', { adres: null }, 'E-posta kaldırıldı.'), 'bad');
+    box.replaceChildren(h('section', {}, h('h3', {}, 'Sunucudaki günlük yedek'), h('p', { className: 'mut' }, s.gunler.length ? 'Son 30 günün her biri için bir kopya durur. Yanlışlıkla sildiğin veya bozduğun kaydı o günden geri getir.' : 'İlk yedek, bir sonraki değişikliğinde kendiliğinden alınır.'),
+        s.gunler.length > 0 && h('label', {}, 'Gün', sel), s.gunler.length > 0 && h('div', { className: 'row' }, btn('Bu günü aç', () => openDay(sel.value), 'main'))),
+      h('section', {}, h('h3', {}, 'Kurtarma e-postası'),
+        !p ? h('p', { className: 'mut' }, 'Her hafta e-postana şifreli yedek gelir. Telefonun kaybolursa o dosyayla kasanı geri açarsın.') : p.onay ? h('p', { className: 'mut' }, `${p.adres} adresine ${p.son ? `en son ${new Date(p.son).toLocaleDateString('tr-TR')} günü gönderildi.` : 'henüz gönderilmedi.'}${p.hata ? ' Son deneme başarısız oldu, yarın yeniden denenecek.' : ''}`) : h('p', { className: 'mut' }, `${p.adres} adresine 6 haneli kod gönderdik. Gelmediyse gereksiz kutusuna bak.`),
+        !p ? form([h('label', {}, 'E-posta adresin', mail)], 'Kod gönder', async () => { await api('posta', code, { adres: mail.value.trim() }); toast('Kod gönderildi.'); await load(); })
+          : p.onay ? h('div', { className: 'row' }, btn('Şimdi gönder', () => step('postala', { simdi: true }, 'Yedek e-postana gönderildi.'), 'main'), drop())
+            : [form([h('label', {}, 'E-postana gelen kod', kod)], 'Onayla', async () => { await api('onay', code, { kod: kod.value.trim() }); await step('postala', { simdi: true }, 'Onaylandı, ilk yedek gönderildi.'); }), h('div', { className: 'row' }, drop())],
+        h('p', { className: 'how warn' }, 'E-posta tek başına kasayı açmaz. Ana parolan veya kâğıttaki kurtarma anahtarın yine gerekir, ikisini de kaybetme.')));
+  };
+  box.append(h('p', { className: 'mut' }, 'Yükleniyor…')); load(); return box;
 }
 
 const LS = 'kasa.v1';
@@ -1273,7 +1331,7 @@ function settings() {
           await commit(d => (d.backup = Date.now(), d.dirty = 0, d));
         } catch (e) { return toast(e.name === 'AbortError' ? 'Yedek alınmadı.' : e.message); }
         draw(); settings(); toast('Yedek indirildi.');
-      }, 'main'), btn('Yedekten geri yükle', restore))),
+      }, 'main'), btn('Yedekten geri yükle', restore))), serverCard(),
     h('section', {}, h('h3', {}, 'Telefon ve bilgisayarı birleştir'), h('p', { className: 'mut' }, 'Diğer cihazda yedek al, dosyayı buraya getir ve seç. Aynı kaydın en yeni hali kalır, hiçbir kayıt tekrarlanmaz.'),
       h('div', { className: 'row' }, btn('Yedekle birleştir', merge)))),
     web && group('hatir', 'calendar-plus', 'Otomatik hatırlatma', st?.cal ? 'Açık' : 'Kapalı', calCard()),
@@ -1286,7 +1344,7 @@ function settings() {
       h('div', { className: 'row' }, btn('Şifre dosyasını seç', importCsv, 'main')))),
     group('guven', 'lock', 'Güvenlik', `${S.data.lockMin} dakika sonra kilitlenir`, bioCard(),
     h('section', {}, h('h3', {}, 'Otomatik kilit'), h('label', {}, 'Hareketsizlik süresi', m)),
-    h('section', {}, h('h3', {}, 'Ana parolayı değiştir'), h('p', { className: 'mut' }, 'Yeni bir kurtarma anahtarı da üretilir. Eski yedekler eski parolayla açılmaya devam eder, onları sil.'),
+    h('section', {}, h('h3', {}, 'Ana parolayı değiştir'), h('p', { className: 'mut' }, 'Yeni bir kurtarma anahtarı da üretilir. Eski yedekler eski parolayla açılmaya devam eder, onları e-postandan da sil. Sunucudaki eski günler kendiliğinden silinir.'),
       form([h('label', {}, 'Mevcut ana parola', withShow(p))], 'Devam et', async () => {
         await openVault(S.vault, p.value);
         if (S.data.sync && web) { await sync(); if (netState.err) throw Error(`Önce eşitleme tamamlanmalı. ${netState.err}`); }
@@ -1360,7 +1418,7 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfor
 let installer = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; const b = document.getElementById('kur'); if (b) b.hidden = false; });
 addEventListener('appinstalled', () => gate(h('h1', {}, 'Kasa kuruldu'), h('p', {}, 'Bu sekmeyi kapat ve Kasa simgesine dokunarak aç.')));
-if (web) navigator.serviceWorker?.register('sw.js').catch(() => toast('Çevrimdışı kullanım hazırlanamadı.'));
+if (web) navigator.serviceWorker?.register('sw.js').then(r => { let t = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - t > 6e5) { t = Date.now(); r.update().catch(() => {}); } }); }).catch(() => toast('Çevrimdışı kullanım hazırlanamadı.'));
 function install() { // iPhone'da ana ekran uygulamasının deposu Safari'den ayrıdır: önce kur, sonra kasa oluştur
   gate(h('h1', {}, 'Kasa’yı telefonuna kur'), h('p', {}, isIOS ? 'Safari’de Paylaş düğmesine dokun, Ana Ekrana Ekle’yi seç. Sonra Kasa’yı ana ekrandaki simgesinden aç.'
       : 'Aşağıdaki düğmeye dokun. Düğme görünmüyorsa Chrome menüsünden Ana ekrana ekle’yi seç.'),
