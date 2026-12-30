@@ -6,7 +6,7 @@ const url = new URL('kasa.html', import.meta.url).href, b = await chromium.launc
 const on = p => { p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message)); return n => p.getByRole('button', { name: n, exact: true }); };
 const B = on(p), create = async (p, B) => { await p.getByLabel('Ana parola', { exact: true }).fill(PW); await p.getByLabel('Ana parola (tekrar)').fill(PW); await B('Kasayı oluştur').click(); const k = await p.locator('#rec').textContent(); await p.getByLabel(/son 4/).fill(k.slice(-4)); await B('Kâğıda yazdım, devam et').click(); };
 const open = async (p, B) => { await p.getByLabel('Ana parola', { exact: true }).fill(PW); await B('Kilidi aç').click(); await B('Yeni').waitFor(); };
-const add = async (p, B, t) => { await B('Yeni').click(); await p.getByLabel('Başlık').fill(t); await B('Kaydet').click(); };
+const add = async (p, B, t) => { await B('Yeni').click(); await p.locator('dialog').getByRole('button', { name: 'Giriş / Site' }).click(); await p.getByLabel('Başlık').fill(t); await B('Kaydet').click(); };
 await p.goto(url); const p2 = await c.newPage(), B2 = on(p2); await p2.goto(url); await p2.getByText('Kasanı oluştur').waitFor();
 await create(p, B); await B('Yeni').waitFor(); await add(p, B, 'Bir'); await p.getByText('Kaydedildi.').waitFor(); const before = await idb(p);
 await create(p2, B2); await p2.getByText(/başka bir sekmede değişti/).waitFor(); assert.equal(await idb(p), before); ok('boş görünen ekrandan var olan kasa ezilemiyor');

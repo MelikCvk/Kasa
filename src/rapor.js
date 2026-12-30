@@ -89,18 +89,25 @@ function saveCsv(name, rows) {
 const sample = () => saveCsv('kasa-ornek-liste.csv', [['Müşteri', 'Yetkili', 'Telefon', 'E-posta', 'Web sitesi', 'Paket', 'Başlangıç tarihi', 'Bitiş tarihi', 'Dönem', 'Ücret', 'Para birimi', 'Ödeme durumu', 'Not'], ['Örnek Firma', 'Ad Soyad', '0555 000 00 00', 'ornek@ornek.com', 'ornek.com', 'Kurumsal site', '01.01.2027', '01.01.2028', 'Yıllık', '10.000,00', 'TL', 'Bekliyor', '']]);
 
 const AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const monthSum = (l, p, k) => l.filter(q => q.d.startsWith(p) && (q.c || 'TL') === k).reduce((a, q) => a + q.n, 0);
+// rows: [ay adı, [gelir, gider?]]; dokununca veya üstüne gelince tutar altta yazar
+function chart(rows, k, idle) {
+  const max = Math.max(1, ...rows.flatMap(r => r[1])), say = h('p', { className: 'say', 'aria-live': 'polite' }, idle), text = v => `${tl(v[0], k)} gelir${v.length > 1 ? `, ${tl(v[1], k)} gider` : ''}`;
+  const bar = (v, c) => { const b = h('i', { className: c }); b.style.height = v ? Math.max(2, 100 * v / max) + '%' : '0'; return b; };
+  const el = h('div', { className: 'chart' }, rows.map(([t, v]) => h('button', { type: 'button', 'aria-label': `${t}: ${text(v)}`, ...Object.fromEntries(['onpointerenter', 'onfocus', 'onclick'].map(ev => [ev, () => { say.textContent = `${t}: ${text(v)}`; }])), onpointerleave: () => { say.textContent = idle; } },
+    h('span', {}, v.map((x, n) => bar(x, n ? 'gid' : 'gel'))), h('small', {}, rows.length > 6 ? t.slice(0, 1) : t.slice(0, 3)))));
+  el.style.gridTemplateColumns = `repeat(${rows.length},minmax(0,1fr))`; return [el, say];
+}
 function report() {
   const all = S.data.items.filter(i => i.type === 'musteri'), pays = all.flatMap(i => (i.pay || []).map(q => ({ ...q, who: i.title }))), outs = all.flatMap(i => (i.out || []).map(q => ({ ...q, who: i.title })));
   const now = today().slice(0, 4), years = [...new Set([now, ...[...pays, ...outs].map(q => q.d.slice(0, 4))])].sort().reverse(), y = S.repY = years.includes(S.repY) ? S.repY : now;
   const kurs = KUR.filter(k => [...pays, ...outs].some(q => q.d.startsWith(y) && (q.c || 'TL') === k)), k = S.repK = kurs.includes(S.repK) ? S.repK : kurs[0] || 'TL';
-  const m = AY.map((_, n) => { const p = `${y}-${String(n + 1).padStart(2, '0')}`, s = l => l.filter(q => q.d.startsWith(p) && (q.c || 'TL') === k).reduce((a, q) => a + q.n, 0); return [s(pays), s(outs)]; });
-  const tot = [0, 1].map(j => m.reduce((a, r) => a + r[j], 0)), max = Math.max(1, ...m.flat());
+  const m = AY.map((_, n) => { const p = `${y}-${String(n + 1).padStart(2, '0')}`; return [monthSum(pays, p, k), monthSum(outs, p, k)]; });
+  const tot = [0, 1].map(j => m.reduce((a, r) => a + r[j], 0));
   const pick = (label, opts, v, set) => h('label', {}, label, h('select', { onchange: e => { set(e.target.value); report(); } }, opts.map(o => h('option', { value: o, selected: o === v }, o))));
-  const say = h('p', { className: 'say', 'aria-live': 'polite' }), idle = `En yüksek ay: ${tot[0] ? `${AY[m.findIndex(r => r[0] === Math.max(...m.map(z => z[0])))]}, ${tl(Math.max(...m.map(z => z[0])), k)}` : 'henüz ödeme yok'}`; say.textContent = idle;
-  const bar = (v, c) => { const b = h('i', { className: c }); b.style.height = v ? Math.max(2, 100 * v / max) + '%' : '0'; return b; };
-  const cols = m.map((r, n) => h('button', { type: 'button', 'aria-label': `${AY[n]}: gelir ${tl(r[0], k)}, gider ${tl(r[1], k)}`, ...Object.fromEntries(['onpointerenter', 'onfocus', 'onclick'].map(ev => [ev, () => { say.textContent = `${AY[n]}: ${tl(r[0], k)} gelir, ${tl(r[1], k)} gider`; }])), onpointerleave: () => { say.textContent = idle; } }, h('span', {}, bar(r[0], 'gel'), bar(r[1], 'gid')), h('small', {}, AY[n].slice(0, 1))));
+  const best = Math.max(...m.map(z => z[0])), [plot, say] = chart(m.map((v, n) => [AY[n], v]), k, `En yüksek ay: ${tot[0] ? `${AY[m.findIndex(z => z[0] === best)]}, ${tl(best, k)}` : 'henüz ödeme yok'}`);
   pane(true, 'Rapor', null, h('div', { className: 'filters' }, pick('Yıl', years, y, v => S.repY = v), kurs.length > 1 && pick('Para birimi', kurs, k, v => S.repK = v)),
-    h('section', {}, h('div', { className: 'fee' }, h('b', {}, tl(tot[0] - tot[1], k)), h('span', { className: 'mut' }, `${y} net kazanç`)), h('p', { className: 'key2' }, h('span', { className: 'gel' }), `Gelir ${tl(tot[0], k)}`, h('span', { className: 'gid' }), `Gider ${tl(tot[1], k)}`), h('div', { className: 'chart' }, cols), say),
+    h('section', {}, h('div', { className: 'fee' }, h('b', {}, tl(tot[0] - tot[1], k)), h('span', { className: 'mut' }, `${y} net kazanç`)), h('p', { className: 'key2' }, h('span', { className: 'gel' }), `Gelir ${tl(tot[0], k)}`, h('span', { className: 'gid' }), `Gider ${tl(tot[1], k)}`), plot, say),
     h('section', {}, h('table', {}, h('thead', {}, h('tr', {}, ['Ay', 'Gelir', 'Gider', 'Net'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, m.map((r, n) => h('tr', {}, h('th', { scope: 'row' }, AY[n]), [r[0], r[1], r[0] - r[1]].map(v => h('td', {}, v ? tl(v, '') : '–'))))))),
     h('section', {}, h('h3', {}, 'Excel’e aktar'), h('p', { className: 'mut' }, 'Bu dosyalarda şifre yoktur, ama müşteri bilgileri açık yazılır. İşin bitince sil.'), h('div', { className: 'row' },
       btn('Ödeme ve giderler', () => saveCsv(`kasa-hareketler-${y}.csv`, [['Tarih', 'Tür', 'Müşteri', 'Açıklama', 'Tutar', 'Para birimi'], ...[...pays.map(q => [q.d, 'Gelir', q.who, 'Ödeme', q.n, q.c || 'TL']), ...outs.map(q => [q.d, 'Gider', q.who, q.t, q.n, q.c || 'TL'])].filter(r => r[0].startsWith(y)).sort((a, b) => a[0].localeCompare(b[0])).map(r => [trDate(r[0]), ...r.slice(1)])]), 'main'),

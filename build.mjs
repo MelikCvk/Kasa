@@ -1,9 +1,9 @@
 import fs from 'node:fs'; import { createHash } from 'node:crypto';
 const r = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
-const names = ['users','globe','mail','share-2','cloud','key-round','server','database','link','credit-card','landmark','wallet','wifi','badge-check','id-card','sticky-note','vault','house','settings','shield-check','trash-2','plus','lock','search','chevron-left','chevron-right','copy','eye','eye-off','phone','message-circle','external-link','calendar-plus','pencil','download','check','x','fingerprint','receipt','history','chart-column'];
+const names = ['users','globe','mail','share-2','cloud','key-round','server','database','link','credit-card','landmark','wallet','wifi','badge-check','id-card','sticky-note','vault','house','settings','shield-check','trash-2','plus','lock','search','chevron-left','chevron-right','copy','eye','eye-off','phone','message-circle','external-link','calendar-plus','pencil','download','check','x','fingerprint','receipt','history','chart-column','layout-dashboard','user-plus','refresh-cw','upload'];
 // Simgeler: Lucide (ISC lisansı, https://lucide.dev/license)
 const ICONS = Object.fromEntries(names.map(n => [n, [...r(`node_modules/lucide-static/icons/${n}.svg`).matchAll(/<(path|circle|rect|line|polyline|ellipse|polygon)\s([^>]*?)\/>/g)].map(m => [m[1], Object.fromEntries([...m[2].matchAll(/([\w-]+)="([^"]*)"/g)].map(a => [a[1], a[2]]))])]));
-const js = [r('node_modules/hash-wasm/dist/argon2.umd.min.js'), '(()=>{"use strict";', '/* Simgeler: Lucide, ISC */ const ICONS = ' + JSON.stringify(ICONS) + ';', r('src/crypto.js'), r('src/sync.js'), r('src/bio.js'), r('src/rapor.js'), r('src/app.js'), '})();'].join('\n').replace(/\r\n?/g, '\n');
+const js = [r('node_modules/hash-wasm/dist/argon2.umd.min.js'), '(()=>{"use strict";', '/* Simgeler: Lucide, ISC */ const ICONS = ' + JSON.stringify(ICONS) + ';', r('src/crypto.js'), r('src/sync.js'), r('src/bio.js'), r('src/rapor.js'), r('src/panel.js'), r('src/app.js'), '})();'].join('\n').replace(/\r\n?/g, '\n');
 const css = r('src/style.css'); if (/<\/script/i.test(js)) throw Error('script');
 const sha = s => `'sha256-${createHash('sha256').update(s).digest('base64')}'`;
 const page = (extraCsp, head) => `<!DOCTYPE html>
@@ -20,7 +20,10 @@ const web = page("; connect-src 'self'; worker-src 'self'; manifest-src 'self'; 
 out('telefon/index.html', web);
 out('telefon/api.php', r('src/api.php'));
 out('telefon/manifest.json', JSON.stringify({ name: 'Kasa', short_name: 'Kasa', lang: 'tr', id: './', start_url: './', scope: './', display: 'standalone', background_color: '#0b2f3a', theme_color: '#0b2f3a',
-  icons: [192, 512].map(n => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any maskable' })) }));
+  description: 'Müşteri takibi ve şifreli kasa', dir: 'ltr', categories: ['business', 'productivity'],
+  icons: ['any', 'maskable'].flatMap(p => [192, 512].map(n => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: p }))),
+  shortcuts: [['Müşteri ekle', 'musteri'], ['Şifre ekle', 'giris'], ['Aylık rapor', 'rapor']].map(([name, id]) => ({ name, url: `./#${id}`, icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] })),
+  screenshots: [['ekran-telefon.png', '780x1688', 'narrow', 'Panel, telefon'], ['ekran-bilgisayar.png', '1280x800', 'wide', 'Panel, bilgisayar']].map(([src, sizes, form_factor, label]) => ({ src, sizes, type: 'image/png', form_factor, label })) }));
 out('telefon/sw.js', `const C='kasa-${createHash('sha256').update(web).digest('hex').slice(0, 12)}',F=['manifest.json','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()&&caches.open(C).then(c=>c.add(new Request('./',{cache:'reload'})).then(()=>Promise.all(F.map(f=>c.add(new Request(f,{cache:'reload'})).catch(()=>0)))))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('kasa-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));

@@ -34,7 +34,7 @@ function h(tag, props = {}, ...kids) {
 }
 const btn = (t, f, c = '') => h('button', { type: 'button', className: c, onclick: f }, t);
 let tt; function toast(m) { toastEl.textContent = m; toastEl.hidden = false; clearTimeout(tt); tt = setTimeout(() => toastEl.hidden = true, 4000); }
-const IC = { musteri: 'users', giris: 'globe', eposta: 'mail', sosyal: 'share-2', google: 'cloud', api: 'key-round', sunucu: 'server', db: 'database', hosting: 'link', kart: 'credit-card', banka: 'landmark', kripto: 'wallet', wifi: 'wifi', lisans: 'badge-check', kimlik: 'id-card', not: 'sticky-note', hepsi: 'vault', takip: 'house', rapor: 'chart-column', ayar: 'settings', denetim: 'shield-check', cop: 'trash-2' };
+const IC = { musteri: 'users', giris: 'globe', eposta: 'mail', sosyal: 'share-2', google: 'cloud', api: 'key-round', sunucu: 'server', db: 'database', hosting: 'link', kart: 'credit-card', banka: 'landmark', kripto: 'wallet', wifi: 'wifi', lisans: 'badge-check', kimlik: 'id-card', not: 'sticky-note', hepsi: 'vault', takip: 'layout-dashboard', rapor: 'chart-column', ayar: 'settings', denetim: 'shield-check', cop: 'trash-2' };
 function svg(tag, attrs, ...kids) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; }
 const icon = n => svg('svg', { viewBox: '0 0 24 24', class: 'ic', 'aria-hidden': 'true' }, ...ICONS[n].map(([t, a]) => svg(t, a)));
 const ibtn = (label, ic, f, c = '') => h('button', { type: 'button', className: 'ib ' + c, 'aria-label': label, title: label, onclick: f }, icon(ic));
@@ -213,7 +213,7 @@ function showRecovery(r, data) {
       await store(r.vault); navigator.storage?.persist?.(); enter(r.vault, r.dek, data);
     }));
 }
-function enter(vault, dek, data, viaBio) { if (!viaBio) bioTouch(); S = { vault, dek, data, cat: small.matches && data.items.some(i => i.type === 'musteri') ? 'takip' : 'hepsi', sel: null, q: '' }; last = Date.now();
+function enter(vault, dek, data, viaBio) { if (!viaBio) bioTouch(); S = { vault, dek, data, cat: 'takip', sel: null, q: '' }; last = Date.now();
   net = { rev: null, remote: null, wrap: null }; netState = { t: 0, err: '', need: null }; shell(); syncSoon(0);
   if ((data.trash || []).some(x => !left30(x.del))) commit(d => d).catch(e => toast(e.message)); }
 async function afterOpen(vault, r) {
@@ -258,16 +258,16 @@ async function merge() {
 
 // --- Ana ekran ---
 const small = matchMedia('(max-width:860px)');
-let navEl, listEl, detEl, appEl, noteEl, chipEl, tabEl, dirty = false;
+let navEl, listEl, detEl, appEl, noteEl, tipEl, chipEl, tabEl, dirty = false;
 function shell() {
   paint(false); history.replaceState(null, '');
-  navEl = h('nav', { className: 'side', 'aria-label': 'Bölümler' }); listEl = h('div', { className: 'items' }); detEl = h('main', { className: 'detail' }); noteEl = h('div');
+  navEl = h('nav', { className: 'side', 'aria-label': 'Bölümler' }); listEl = h('div', { className: 'items' }); detEl = h('main', { className: 'detail' }); noteEl = h('div'); tipEl = h('div', { className: 'tip' });
   chipEl = h('nav', { className: 'chips', 'aria-label': 'Kategoriler' }); tabEl = h('nav', { className: 'tabs', 'aria-label': 'Ana menü' });
   const q = h('input', { type: 'search', placeholder: 'Ara', 'aria-label': 'Ara', value: S.q || '', oninput: () => { S.q = q.value; drawList(); } });
   appEl = h('div', { className: 'app' }, navEl, h('div', { className: 'list' },
     h('div', { className: 'bar only-m' }, h('h2', {}, 'Kayıtlar'), ibtn('Kilitle', 'lock', lock)),
-    h('div', { className: 'top' }, h('div', { className: 'find' }, icon('search'), q), tbtn('Yeni', 'plus', () => edit(null), 'main only-d')), chipEl, noteEl, listEl), detEl, tabEl);
-  root.replaceChildren(appEl); go(S.cat);
+    h('div', { className: 'top' }, h('div', { className: 'find' }, icon('search'), q)), chipEl, noteEl, listEl), detEl, tabEl);
+  root.replaceChildren(appEl); go(S.cat); shortcut();
 }
 // Telefonda kayıt ayrıntısı üst üste açılan sayfadır; telefonun geri tuşu onu kapatır
 function setSub(on) {
@@ -288,22 +288,24 @@ addEventListener('popstate', async () => {
   closeSub();
 });
 function go(cat) {
-  S.cat = cat; draw(); appEl.dataset.tab = cat === 'takip' || cat === 'rapor' ? 'takip' : ['ayar', 'denetim', 'cop'].includes(cat) ? 'ayar' : 'liste';
-  ({ ayar: settings, denetim: audit, cop: trash, rapor: report, takip: track, hepsi: track })[cat]?.() ?? (T[cat] && blank());
+  S.cat = cat; draw();
+  ({ ayar: settings, denetim: audit, cop: trash, rapor: report, takip: track, hepsi: blank })[cat]?.() ?? (T[cat] && blank());
 }
 function draw() { drawNav(); drawList(); }
 function drawNav() {
-  const items = S.data.items, u = due(), n = new Set([...u.over, ...u.soon, ...u.unpaid]).size, bin = (S.data.trash || []).filter(x => left30(x.del)).length;
+  const items = S.data.items, u = due(), n = jobs(u).length, bin = (S.data.trash || []).filter(x => left30(x.del)).length;
   const b = (id, t, c, cur = S.cat === id) => h('button', { type: 'button', 'aria-current': String(cur), onclick: () => { S.sel = null; dirty = false; go(id); } }, icon(IC[id]), h('span', {}, t), c ? h('i', {}, c) : null);
   const count = k => items.filter(i => i.type === k).length;
-  navEl.replaceChildren(h('div', { className: 'brand' }, mark(), 'Kasa'), b('takip', 'Takip', n), b('rapor', 'Rapor'), b('hepsi', 'Tümü', items.length), ...Object.entries(T).map(([k, t]) => b(k, t[0], count(k))),
-    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', bin), b('ayar', 'Ayarlar ve yedek'), tbtn('Kilitle', 'lock', lock));
+  navEl.replaceChildren(h('div', { className: 'brand' }, mark(), 'Kasa'), tbtn('Yeni', 'plus', newItem, 'main'), b('takip', 'Panel', n), b('rapor', 'Rapor'), h('hr'), b('hepsi', 'Tümü', items.length),
+    ...Object.entries(T).filter(([k]) => S.allTypes || count(k) || S.cat === k).map(([k, t]) => b(k, t[0], count(k))), tbtn(S.allTypes ? 'Boş türleri gizle' : 'Diğer türler', 'chevron-right', () => { S.allTypes = !S.allTypes; drawNav(); }, S.allTypes ? 'more up' : 'more'),
+    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', bin), b('ayar', 'Ayarlar'), tbtn('Kilitle', 'lock', lock));
   chipEl.replaceChildren(b('hepsi', 'Tümü', items.length), ...Object.entries(T).filter(([k]) => count(k) || S.cat === k).sort((x, y) => count(y[0]) - count(x[0])).map(([k, t]) => b(k, t[0], count(k))));
-  tabEl.replaceChildren(b('takip', 'Takip', n), b('hepsi', 'Kayıtlar', 0, S.cat === 'hepsi' || !!T[S.cat]), tbtn('Yeni', 'plus', () => edit(null), 'add'), b('ayar', 'Ayarlar', 0));
-  noteEl.replaceChildren(...backupNote());
+  tabEl.replaceChildren(b('takip', 'Panel', n), b('hepsi', 'Kayıtlar', 0, S.cat === 'hepsi' || !!T[S.cat]), tbtn('Yeni', 'plus', newItem, 'add'), b('ayar', 'Ayarlar', 0));
+  const wide = WIDE.includes(S.cat); appEl.classList.toggle('wide', wide); appEl.dataset.tab = ['takip', 'rapor'].includes(S.cat) ? 'takip' : wide ? 'ayar' : 'liste';
+  noteEl.replaceChildren(...(wide ? [] : backupNote())); tipEl.replaceChildren(...(wide ? backupNote() : []));
 }
-const backupNote = () => netState.need ? [h('button', { type: 'button', className: 'note', onclick: rejoin }, icon('lock'), h('span', {}, 'Ana parola başka cihazda değişti. Yeni parolayı gir.'))]
-  : ['Eşitleme kodu geçersiz.', 'Sunucuda kasa yok.'].includes(netState.err) ? [h('button', { type: 'button', className: 'note', onclick: () => go('ayar') }, icon('x'), h('span', {}, `Eşitleme durdu. ${netState.err}`))] : S.data.dirty >= 5 ? [h('button', { type: 'button', className: 'note', onclick: () => go('ayar') }, icon('download'), h('span', {}, `${S.data.dirty} değişiklik yedeklenmedi. Yedek al.`))] : [];
+const backupNote = () => fresh ? [h('button', { type: 'button', className: 'note', onclick: lock }, icon('download'), h('span', {}, 'Yeni sürüm hazır. Yenilemek için dokun.'))] : netState.need ? [h('button', { type: 'button', className: 'note', onclick: rejoin }, icon('lock'), h('span', {}, 'Ana parola başka cihazda değişti. Yeni parolayı gir.'))]
+  : ['Eşitleme kodu geçersiz.', 'Sunucuda kasa yok.'].includes(netState.err) ? [h('button', { type: 'button', className: 'note', onclick: () => openSet('esit') }, icon('x'), h('span', {}, `Eşitleme durdu. ${netState.err}`))] : S.data.dirty >= 5 ? [h('button', { type: 'button', className: 'note', onclick: () => openSet('yedek') }, icon('download'), h('span', {}, `${S.data.dirty} değişiklik yedeklenmedi. Yedek al.`))] : [];
 const initials = t => t.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toLocaleUpperCase('tr');
 const face = i => h('span', { className: 'face' }, i.type === 'musteri' ? initials(i.title) : icon(IC[i.type]));
 function pill(i) {
@@ -331,13 +333,13 @@ function empty() {
 // sub: telefonda geri düğmeli sayfa mı, ana sekme mi
 function pane(sub, title, actions, ...kids) {
   dirty = false; setSub(sub);
-  detEl.replaceChildren(h('div', { className: 'bar' }, sub && ibtn('Geri', 'chevron-left', back, 'only-m'), title ? h('h2', {}, title) : h('span'), actions, !sub && h('span', { className: 'only-m' }, ibtn('Kilitle', 'lock', lock))), ...kids.flat(9).filter(Boolean));
+  detEl.replaceChildren(h('div', { className: 'bar' }, sub && ibtn('Geri', 'chevron-left', back, 'only-m'), title ? h('h2', {}, title) : h('span'), actions, !sub && h('span', { className: 'only-m' }, ibtn('Kilitle', 'lock', lock))), ...[S.cat !== 'takip' && tipEl, ...kids].flat(9).filter(Boolean));
   detEl.scrollTop = 0;
 }
 const blank = () => pane(false, '', null, h('div', { className: 'empty' }, icon(IC[S.cat] || 'vault'), h('p', {}, 'Bir kayıt seç veya yeni bir kayıt ekle.')));
 
 function view(id, up = null) {
-  S.up = up;
+  S.up = up; if (!small.matches && WIDE.includes(S.cat)) { S.sel = id; go('hepsi'); }
   const i = S.data.items.find(x => x.id === id), cust = i.type === 'musteri'; S.sel = id; drawList();
   const fld = (label, v, type) => {
     if (!v) return null;
@@ -374,8 +376,8 @@ function linked(i) {
   return h('section', { className: 'rows' }, h('h3', {}, l.length ? `Bağlı kayıtlar (${l.length})` : 'Bağlı kayıtlar'), !l.length && h('p', { className: 'mut' }, 'Bu müşterinin domain, sunucu ve site şifrelerini buraya bağla.'),
     l.map(x => row(x, T[x.type][0], icon('chevron-right'), i.id)), h('div', { className: 'pad' }, tbtn('Kayıt bağla', 'plus', () => edit(null, 'giris', i.id), 'soft')));
 }
-async function patch(id, fn, msg) {
-  try { await commit(d => { const i = d.items.find(x => x.id === id); fn(i); i.at = Date.now(); d.dirty++; return d; }); drawNav(); view(id); toast(msg); } catch (e) { toast(e.message); }
+async function patch(id, fn, msg, stay) {
+  try { await commit(d => { const i = d.items.find(x => x.id === id); fn(i); i.at = Date.now(); d.dirty++; return d; }); draw(); stay ? track() : view(id); toast(msg); } catch (e) { toast(e.message); }
 }
 function waNumber(t) {
   let n = (t || '').replace(/\D/g, '');
@@ -391,10 +393,7 @@ function waText(i) { // gönderecek bir şey yoksa null
 function quick(i) {
   const tel = i.f.tel, t = waText(i), q = (label, text, ic, f) => h('button', { type: 'button', 'aria-label': label, onclick: f }, icon(ic), text), url = /^https?:\/\//i.test(i.f.url || '') && i.f.url;
   const all = [tel && q('Ara', 'Ara', 'phone', () => { location.href = 'tel:' + tel.replace(/[^\d+]/g, ''); }),
-    tel && q(t ? 'WhatsApp mesajı hazırla' : 'WhatsApp sohbeti aç', 'WhatsApp', 'message-circle', () => {
-      const n = waNumber(tel); if (!n) return toast('Önce müşteriye geçerli bir telefon numarası ekle.');
-      window.open(`https://wa.me/${n}` + (t ? `?text=${encodeURIComponent(t)}` : ''), '_blank', 'noopener,noreferrer');
-    }),
+    tel && q(t ? 'WhatsApp mesajı hazırla' : 'WhatsApp sohbeti aç', 'WhatsApp', 'message-circle', () => waOpen(i)),
     url && q('Web sitesini aç', 'Site', 'globe', () => window.open(url, '_blank', 'noopener,noreferrer')),
     !isOld(i) && endOf(i) && days(endOf(i)) >= 0 && q('Takvime hatırlatma ekle', 'Hatırlat', 'calendar-plus', () => remind(i))].filter(Boolean);
   return all.length ? h('div', { className: 'quick' }, all) : null;
@@ -402,7 +401,7 @@ function quick(i) {
 // Takvim buluta gidebilir: müşteri adı bilerek yazılmaz
 async function remind(i) {
   const e = endOf(i), week = new Date(Date.parse(e) - 7 * 864e5).toISOString().slice(0, 10);
-  const when = [week, e].filter(d => days(d) > 0), title = 'Kasa: bir üyelik bitiyor, Takip ekranına bak';
+  const when = [week, e].filter(d => days(d) > 0), title = 'Kasa: bir üyelik bitiyor, Panel ekranına bak';
   if (!when.length) when.push(e);
   const at = (d, h) => d.replaceAll('-', '') + 'T' + h;
   if (/Android/.test(navigator.userAgent)) return window.open(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${at(when[0], '100000')}/${at(when[0], '103000')}`, '_blank', 'noopener,noreferrer');
@@ -428,18 +427,21 @@ function trash() {
         d.trash = d.trash.filter(z => z.id !== x.id); d.wiped = { ...d.wiped, [x.id]: Date.now() }; d.dirty++; return d;
       }, 'Tamamen silindi.'); }, 'bad')))));
 }
+const nextEnd = i => { const m = PERIOD[i.f.per], e = endOf(i); return m && e ? addMonths(e, m) : ''; };
+const extend = (i, stay) => patch(i.id, x => { x.debt = owed(x); x.f.end = nextEnd(x); x.f.paid = 'Bekliyor'; }, 'Süre uzatıldı, yeni dönemin ödemesi bekleniyor.' + (S.data.sync?.cal ? '' : ' Takvime yeni hatırlatma ekle.'), stay);
 function member(i) {
   const y = today().slice(0, 4);
-  const m = PERIOD[i.f.per], e = endOf(i), next = m && e && addMonths(e, m), fee = Number(i.f.fee) || 0, owe = owed(i), k = kurOf(i), start = m && e ? addMonths(e, -m) : i.f.start;
+  const m = PERIOD[i.f.per], e = endOf(i), next = nextEnd(i), fee = Number(i.f.fee) || 0, owe = owed(i), k = kurOf(i), start = m && e ? addMonths(e, -m) : i.f.start;
   const used = e && ISO.test(start || '') && start < e ? Math.min(100, Math.max(0, 100 * -days(start) / (days(e) - days(start)))) : null;
   const fill = h('div'); if (used !== null) fill.style.width = used + '%';
   return h('section', { className: 'mem' },
     h('div', { className: 'fee' }, h('b', {}, fee ? tl(fee, k) : 'Ücret girilmedi'), h('span', { className: 'mut' }, i.f.per || '')),
     h('p', {}, e ? `Bitiş ${trDate(e)}, ${left(i)}` : 'Bitiş tarihi girilmedi'),
     used !== null && !isOld(i) && h('div', { className: 'meter' + (days(e) < 0 ? ' bad' : days(e) <= 30 ? ' warn' : ''), 'aria-hidden': 'true' }, fill),
-    owe > 0 && h('p', {}, owe !== fee ? `Kalan borç ${tl(owe, k)}` : 'Ödeme bekleniyor'),
+    owe > 0 && owe !== fee && h('p', { className: 'debt' }, `Kalan borç ${tl(owe, k)}`),
     h('div', { className: 'row' },
-      owe > 0 && btn(`${tl(owe, k)} ödeme alındı`, () => patch(i.id, x => takePay(x, owed(x)), 'Ödeme işlendi.'), 'main'),
+      owe > 0 && btn(`${tl(owe, k)} ödeme alındı`, () => patch(i.id, x => takePay(x, owed(x)), 'Ödeme işlendi.'), 'main full'),
+      !isOld(i) && next && btn(`${trDate(next)} tarihine uzat`, () => extend(i), 'soft full'),
       owe > 0 && btn('Kısmi ödeme', () => {
         const n = money();
         askForm('Kısmi ödeme', [h('label', {}, `Alınan tutar (${k})`, n)], 'Ödemeyi işle', async () => {
@@ -447,7 +449,6 @@ function member(i) {
           await patch(i.id, x => takePay(x, v), 'Ödeme işlendi.');
         });
       }, 'soft'),
-      !isOld(i) && next && btn(`${trDate(next)} tarihine uzat`, () => patch(i.id, x => { x.debt = owed(x); x.f.end = next; x.f.paid = 'Bekliyor'; }, 'Süre uzatıldı, yeni dönemin ödemesi bekleniyor. Takvime yeni hatırlatma ekle.'), 'soft'),
       btn('Gider ekle', () => {
         const t = h('input', { autocomplete: 'off', placeholder: 'Domain, hosting…' }), n = money(), c = h('select', {}, KUR.map(o => h('option', { value: o, selected: o === k }, o)));
         askForm('Gider ekle', [h('label', {}, 'Gider adı', t), h('label', {}, 'Tutar', n), h('label', {}, 'Giderin para birimi', c)], 'Gideri kaydet', async () => {
@@ -464,17 +465,6 @@ function member(i) {
 }
 const money = () => h('input', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' });
 const amount = i => { const v = Math.round(100 * Number(i.value)) / 100; if (!(v > 0)) throw Error('Geçerli bir tutar yaz.'); return v; };
-function track() {
-  const u = due(), y = today().slice(0, 4), got = inYear(S.data.items.flatMap(i => i.pay || []), y), spent = inYear(S.data.items.flatMap(i => i.out || []), y);
-  const active = S.data.items.filter(i => i.type === 'musteri' && !isOld(i)).length;
-  const sec = (t, l, f, end = () => null) => l.length > 0 && h('section', { className: 'rows' }, h('h3', {}, `${t} (${l.length})`), l.map(i => row(i, f(i), end(i))));
-  pane(false, 'Takip', null, h('div', { className: 'hero' }, h('span', {}, 'Bekleyen ödeme'), h('strong', {}, money2(sums(u.unpaid.map(i => [owed(i), kurOf(i)])))),
-      h('div', {}, h('p', {}, h('b', {}, money2(sums(got))), `${y} yılında alınan`), spent.length > 0 && h('p', {}, h('b', {}, money2(net2(got, spent))), 'gider sonrası net'), h('p', {}, h('b', {}, active), 'aktif müşteri')), active > 0 && tbtn('Aylık rapor', 'chart-column', () => go('rapor'))),
-    small.matches && backupNote(),
-    sec('Süresi dolan', u.over, sub), sec('30 gün içinde dolacak', u.soon, sub), sec('Ödeme bekleyen', u.unpaid, i => i.f.pack || i.f.per || '', i => h('b', { className: 'sum' }, tl(owed(i), kurOf(i)))),
-    !active ? h('div', { className: 'empty' }, icon('users'), h('b', {}, 'Henüz müşteri yok'), h('p', {}, 'Müşteri ekle, bitiş tarihini ve ödemesini buradan izle.'), h('div', { className: 'row' }, btn('Müşteri ekle', () => edit(null, 'musteri'), 'main')))
-      : !u.over.length && !u.soon.length && !u.unpaid.length && h('div', { className: 'empty' }, icon('check'), h('b', {}, 'Bekleyen iş yok'), h('p', {}, '30 gün içinde biten üyelik veya bekleyen ödeme görünmüyor.')));
-}
 function edit(item, want, cust = item?.cust || '') {
   let type = item?.type || want || (T[S.cat] ? S.cat : S.cat === 'takip' && small.matches ? 'musteri' : 'giris');
   const HEAD = { who: 'İletişim', pack: 'Üyelik ve ödeme', admin: 'Giriş bilgileri' };
@@ -484,7 +474,12 @@ function edit(item, want, cust = item?.cust || '') {
   const ownBox = h('label', {}, 'Bağlı müşteri', own);
   const box = h('div', { className: 'grid' }), xbox = h('div');
   const area = (v, on) => { const t = h('textarea', { value: v, spellcheck: false, className: 'mono masked', oninput: () => on(t.value), onfocus: () => t.classList.remove('masked'), onblur: () => t.classList.add('masked') }); return t; };
-  const fields = () => (ownBox.hidden = type === 'musteri' || own.options.length < 2, box).replaceChildren(...T[type][1].flatMap(f => type === 'musteri' && HEAD[f[0]] ? [h('h3', {}, HEAD[f[0]]), one(f)] : [one(f)]));
+  const fields = () => {
+    const all = T[type][1], cut = type === 'musteri' ? all.findIndex(f => f[0] === 'admin') : all.length, rest = all.slice(cut);
+    ownBox.hidden = type === 'musteri' || own.options.length < 2;
+    box.replaceChildren(...all.slice(0, cut).flatMap(f => type === 'musteri' && HEAD[f[0]] ? [h('h3', {}, HEAD[f[0]]), one(f)] : [one(f)]),
+      ...(rest.length ? [h('details', { open: rest.some(f => vals[f[0]]) }, h('summary', {}, 'Site giriş bilgileri', icon('chevron-right')), rest.map(one))] : []));
+  };
   const one = ([k, l, t]) => {
     const on = v => vals[k] = v;
     if (t === 'area') return h('label', {}, l, area(vals[k] || '', on));
@@ -542,8 +537,10 @@ function settings() {
   const p = secretIn();
   const bt = S.data.backup ? `Son yedek: ${new Date(S.data.backup).toLocaleString('tr-TR')}.` : 'Henüz yedek almadın.';
   const link = (t, id) => h('button', { type: 'button', className: 'item', onclick: () => go(id) }, h('span', { className: 'face' }, icon(IC[id])), h('span', { className: 'txt' }, h('b', {}, t)), icon('chevron-right'));
-  pane(false, 'Ayarlar ve yedek', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')), syncCard(), calCard(), bioCard(),
-    h('section', {}, h('h3', {}, 'Şifreli yedek'), h('p', { className: 'mut' }, `${bt} Tarayıcı verilerini silersen kasa da silinir. Yedek dosyası şifrelidir, USB belleğe veya buluta koyabilirsin.`),
+  const st = S.data.sync;
+  pane(false, 'Ayarlar', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')), installCard(),
+    web && group('esit', 'refresh-cw', 'Cihaz eşitleme', st ? netState.err || 'Açık' : 'Kapalı', syncCard()),
+    group('yedek', 'download', 'Yedek', S.data.backup ? `Son yedek ${new Date(S.data.backup).toLocaleDateString('tr-TR')}` : 'Henüz yedek almadın', h('section', {}, h('h3', {}, 'Şifreli yedek'), h('p', { className: 'mut' }, `${bt} Tarayıcı verilerini silersen kasa da silinir. Yedek dosyası şifrelidir, USB belleğe veya buluta koyabilirsin.`),
       h('div', { className: 'row' }, btn('Yedek indir', async () => {
         await busy.catch(() => {});
         const name = `kasa-${today()}.kasa`, file = new File([JSON.stringify(S.vault)], name, { type: 'application/octet-stream' });
@@ -555,14 +552,16 @@ function settings() {
         draw(); settings(); toast('Yedek indirildi.');
       }, 'main'), btn('Yedekten geri yükle', restore))),
     h('section', {}, h('h3', {}, 'Telefon ve bilgisayarı birleştir'), h('p', { className: 'mut' }, 'Diğer cihazda yedek al, dosyayı buraya getir ve seç. Aynı kaydın en yeni hali kalır, hiçbir kayıt tekrarlanmaz.'),
-      h('div', { className: 'row' }, btn('Yedekle birleştir', merge))),
-    h('section', {}, h('h3', {}, 'Excel’den müşteri ekle'), h('p', { className: 'mut' }, 'Listende “Müşteri” başlıklı bir sütun olmalı. Aynı isimli müşteri ikinci kez eklenmez.'),
+      h('div', { className: 'row' }, btn('Yedekle birleştir', merge)))),
+    web && group('hatir', 'calendar-plus', 'Otomatik hatırlatma', st?.cal ? 'Açık' : 'Kapalı', calCard()),
+    group('aktar', 'upload', 'İçe aktar', 'Excel’den müşteri, tarayıcıdan şifre', h('section', {}, h('h3', {}, 'Excel’den müşteri ekle'), h('p', { className: 'mut' }, 'Listende “Müşteri” başlıklı bir sütun olmalı. Aynı isimli müşteri ikinci kez eklenmez.'),
       h('div', { className: 'row' }, btn('Excel veya CSV seç', importCustomers, 'main'), btn('Örnek liste indir', sample))),
     h('section', {}, h('h3', {}, 'Google veya Safari şifrelerini aktar'), h('p', { className: 'mut' }, 'Önce tarayıcından şifre dosyasını indir, sonra burada seç.'),
       [['Google / Chrome', 'Bilgisayarda passwords.google.com adresini aç, Ayarlar’a gir, Şifreleri dışa aktar’ı seç.'], ['Safari, Mac', 'Parolalar uygulamasını aç. Üst menüden Dosya, Tüm Parolaları Dosyaya Aktar’ı seç.'], ['Safari, iPhone', 'Ayarlar, Uygulamalar, Safari bölümünde Dışa Aktar’a dokun, yalnızca Parolalar’ı seç. İnen dosyayı (CSV veya zip) burada olduğu gibi seç.']]
         .map(([t, d]) => h('p', { className: 'how' }, h('b', {}, t), d)),
       h('p', { className: 'how warn' }, 'İndirdiğin dosyada şifrelerin açık yazar. Kimseye gönderme, aktarınca sil ve çöp kutusunu boşalt.'),
-      h('div', { className: 'row' }, btn('Şifre dosyasını seç', importCsv, 'main'))),
+      h('div', { className: 'row' }, btn('Şifre dosyasını seç', importCsv, 'main')))),
+    group('guven', 'lock', 'Güvenlik', `${S.data.lockMin} dakika sonra kilitlenir`, bioCard(),
     h('section', {}, h('h3', {}, 'Otomatik kilit'), h('label', {}, 'Hareketsizlik süresi', m)),
     h('section', {}, h('h3', {}, 'Ana parolayı değiştir'), h('p', { className: 'mut' }, 'Yeni bir kurtarma anahtarı da üretilir. Eski yedekler eski parolayla açılmaya devam eder, onları sil.'),
       form([h('label', {}, 'Mevcut ana parola', withShow(p))], 'Devam et', async () => {
@@ -571,7 +570,7 @@ function settings() {
         await busy.catch(() => {});
         const d = structuredClone(S.data); d.dirty = Math.max(d.dirty, 5); prevDek = S.dek; S = null;
         newPassword('Yeni ana parola', 'Bitirene kadar eski parola geçerli kalır.', 'Parolayı değiştir', d, h('div', { className: 'row' }, btn('Vazgeç', lock)));
-      })));
+      }))));
 }
 function parseCsv(t, sep = ',') {
   const rows = []; let r = [], c = '', q = false; t = t.replace(/^\uFEFF/, '');
@@ -632,7 +631,7 @@ async function importCsv() {
   if (!add.length) return toast(dup ? 'Dosyadaki şifrelerin hepsi zaten kayıtlı.' : 'Dosyada şifre yok.');
   const per = Object.keys(T).map(t => [T[t][0], add.filter(i => i.type === t).length]).filter(z => z[1]).map(z => `${z[0]}: ${z[1]}`).join(', ');
   if (!await ask(`${add.length} şifre aktarılsın mı?`, `Gidecekleri bölümler: ${per}. Tanınmayan siteler Giriş / Site bölümüne gider. Yanlış olanı sonra Düzenle’den değiştirebilirsin.`, 'Evet, aktar')) return;
-  try { await commit(d => (d.items.push(...add), d.dirty += add.length, d)); draw(); toast(`${add.length} şifre aktarıldı${dup ? `, ${dup} tekrar atlandı` : ''}. İndirdiğin dosyayı şimdi sil.`); } catch (e) { toast(e.message); }
+  try { await commit(d => (d.items.push(...add), d.dirty += add.length, d)); go('hepsi'); toast(`${add.length} şifre aktarıldı${dup ? `, ${dup} tekrar atlandı` : ''}. İndirdiğin dosyayı şimdi sil.`); } catch (e) { toast(e.message); }
 }
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let installer = null;
