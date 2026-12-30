@@ -9,7 +9,7 @@ async function api(is, code, body = {}) {
     r = await fetch('api.php', { method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000), headers: { 'Content-Type': 'application/json', 'X-Kasa-Kod': cleanRec(code) }, body: JSON.stringify({ is, ...body }) });
   } catch { throw Object.assign(Error('İnternet yok veya sunucuya ulaşılamıyor.'), { net: 'yok' }); }
   let j; try { j = await r.json(); } catch { throw Error('Sunucu beklenen cevabı vermedi. PHP açık mı, api.php yüklendi mi?'); }
-  if (!r.ok) throw Object.assign(Error(NET[j.hata] || 'Sunucuda bir hata oluştu.'), { net: j.hata });
+  if (!r.ok || j.hata) throw Object.assign(Error(NET[j.hata] || 'Sunucuda bir hata oluştu.'), { net: j.hata });
   return j;
 }
 const byId = l => [...l].sort((a, b) => a.id < b.id ? -1 : 1), byKey = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1);

@@ -12,7 +12,7 @@ Veriler yalnızca cihazda, ana parolayla şifrelenmiş olarak durur. Eşitleme a
 ## Derleme ve test
     npm ci
     npm run build
-    node test.mjs && node test-telefon.mjs && node test-yeni.mjs && node test-depo.mjs && node test-mobil.mjs && node test-esitleme.mjs
+    node test.mjs && node test-telefon.mjs && node test-yeni.mjs && node test-depo.mjs && node test-mobil.mjs && node test-esitleme.mjs && node test-ozellik.mjs
 
 Testler için Playwright ve Chromium gerekir.
 
@@ -21,6 +21,12 @@ Testler için Playwright ve Chromium gerekir.
 2. `telefon/` klasörünün içindekileri (`.htaccess` dahil) alt alan adının kök klasörüne yükle.
 3. PHP 8.1 veya üstü ve `pdo_sqlite` gerekir. Veritabanı web klasörünün bir üstündeki `kasa-veri/kasa.sqlite` dosyasında oluşur.
 4. Yalnızca `telefon/` içindekileri yükle. `.git` klasörünü sunucuya koyma.
+
+## Plesk Git ile otomatik kurulum
+`yayin` dalında yalnızca `telefon/` içeriği vardır. Plesk > Git > uzak depo olarak bu depoyu, dal olarak `yayin` seç, alt alan adının kök klasörüne dağıt.
+Güncellemek için: `git subtree push --prefix telefon origin yayin`
+
+Windows (IIS) sunucuda `.htaccess` etkisizdir, ayrıca bir ayar gerekmez.
 
 ## Asla depoya koyma
 Yedek (`.kasa`), parola listesi (`.csv`), sunucu şifresi veya kurtarma anahtarı.

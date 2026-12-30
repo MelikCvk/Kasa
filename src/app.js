@@ -49,6 +49,10 @@ function ask(title, text, yes, bad) { // tarayıcının kendi onay kutusu yerine
     document.body.append(d); d.showModal();
   });
 }
+function askForm(title, inputs, yes, submit) { // submit hata fırlatırsa pencere açık kalır
+  const d = h('dialog', { 'aria-label': title, onclose: () => d.remove() }), f = form(inputs, yes, async () => { await submit(); d.close(); });
+  d.append(h('h2', {}, title), f, btn('Vazgeç', () => d.close(), 'wide')); document.body.append(d); d.showModal();
+}
 const secretIn = (props = {}) => h('input', { type: 'password', autocomplete: 'off', spellcheck: false, ...props });
 function eye(set) {
   let on = false; const b = ibtn('Göster', 'eye', () => b.flip(!on));
@@ -71,10 +75,18 @@ const endOf = i => { const d = i.f.end || i.f.exp; return d && ISO.test(d) && ['
 const left = i => { const n = days(endOf(i)); return n < 0 ? `${-n} gün önce bitti` : n === 0 ? 'bugün bitiyor' : `${n} gün kaldı`; };
 const left30 = t => Date.now() - t < 30 * 864e5; // çöp kutusu süresi
 const isOld = i => i.type === 'musteri' && i.f.state === 'Artık müşterim değil';
+// Borç: önceki dönemlerden kalan (debt) + bu dönemin ücretinden ödenmemiş kısım
+const cur = i => i.f.end || '';
+const owed = i => i.type !== 'musteri' || i.f.paid === 'Ödendi' ? 0 : Math.round(100 * ((i.debt || 0) + Math.max(0, (Number(i.f.fee) || 0) - (i.pay || []).filter(q => q.p === cur(i)).reduce((a, q) => a + q.n - (q.b || 0), 0)))) / 100;
+function takePay(x, n) {
+  const b = Math.min(x.debt || 0, n); x.debt = Math.round(100 * ((x.debt || 0) - b)) / 100;
+  (x.pay ||= []).push({ d: today(), n, p: cur(x), ...(b && { b }) }); if (!owed(x)) x.f.paid = 'Ödendi';
+}
+const yearSum = (l, y = today().slice(0, 4)) => (l || []).filter(q => q.d.startsWith(y)).reduce((a, q) => a + q.n, 0);
 function due() {
   const e = S.data.items.filter(i => endOf(i) && !isOld(i)).sort((a, b) => endOf(a).localeCompare(endOf(b)));
   return { over: e.filter(i => days(endOf(i)) < 0), soon: e.filter(i => { const n = days(endOf(i)); return n >= 0 && n <= 30; }),
-    unpaid: S.data.items.filter(i => i.type === 'musteri' && !isOld(i) && Number(i.f.fee) > 0 && i.f.paid !== 'Ödendi') };
+    unpaid: S.data.items.filter(i => i.type === 'musteri' && !isOld(i) && owed(i) > 0) };
 }
 
 // --- Kaydetme ve kilit ---
@@ -197,7 +209,7 @@ function showRecovery(r, data) {
       await store(r.vault); navigator.storage?.persist?.(); enter(r.vault, r.dek, data);
     }));
 }
-function enter(vault, dek, data) { S = { vault, dek, data, cat: small.matches && data.items.some(i => i.type === 'musteri') ? 'takip' : 'hepsi', sel: null, q: '' }; last = Date.now();
+function enter(vault, dek, data, viaBio) { if (!viaBio) bioTouch(); S = { vault, dek, data, cat: small.matches && data.items.some(i => i.type === 'musteri') ? 'takip' : 'hepsi', sel: null, q: '' }; last = Date.now();
   net = { rev: null, remote: null, wrap: null }; netState = { t: 0, err: '', need: null }; shell(); syncSoon(0);
   if ((data.trash || []).some(x => !left30(x.del))) commit(d => d).catch(e => toast(e.message)); }
 async function afterOpen(vault, r) {
@@ -214,7 +226,7 @@ function unlock(vault) {
     vault = checkVault(await load() ?? vault); // başka sekme değiştirmiş olabilir
     const r = await openVault(vault, p.value); await afterOpen(vault, r);
   }), h('p', { className: 'mut' }, 'Parolanı unuttuysan bu alana kurtarma anahtarını yaz.'));
-  paint(true);
+  paint(true); bioButton(vault);
 }
 function readFile(accept) {
   return new Promise(res => { const i = h('input', { type: 'file', accept, onchange: async () => res(i.files[0] ? await i.files[0].text() : null) }); i.click(); });
@@ -258,7 +270,9 @@ function setSub(on) {
   appEl.classList.toggle('sub', on);
   if (on && small.matches && !history.state?.sub) history.pushState({ sub: 1 }, '');
 }
-function closeSub() { S.sel = null; go(small.matches && ['denetim', 'cop'].includes(S.cat) ? 'ayar' : S.cat); }
+function closeSub() {
+  const up = S.up; S.up = null; if (up && S.sel && S.data.items.some(i => i.id === up)) return view(up);
+  S.sel = null; go(small.matches && ['denetim', 'cop'].includes(S.cat) ? 'ayar' : S.cat); }
 const back = () => small.matches && history.state?.sub ? history.back() : closeSub();
 addEventListener('popstate', async () => {
   if (!S || !appEl?.isConnected || !appEl.classList.contains('sub')) return;
@@ -292,11 +306,11 @@ function pill(i) {
   const n = endOf(i) ? days(endOf(i)) : null, p = (c, t) => h('span', { className: 'pill ' + c }, t);
   if (isOld(i)) return p('', 'Eski müşteri');
   if (n !== null && n < 0) return p('bad', 'Süresi doldu');
-  if (i.type === 'musteri' && Number(i.f.fee) > 0 && i.f.paid !== 'Ödendi') return p('warn', 'Ödeme bekliyor');
+  if (owed(i) > 0) return p('warn', 'Ödeme bekliyor');
   if (n !== null && n <= 30) return p('warn', 'Yakında bitiyor');
   return i.type === 'musteri' ? p('ok', 'Aktif') : null;
 }
-const row = (i, t, end) => h('button', { type: 'button', className: 'item', 'aria-current': String(S.sel === i.id), onclick: () => view(i.id) }, face(i), h('span', { className: 'txt' }, h('b', {}, i.title), h('small', {}, t)), end);
+const row = (i, t, end, up) => h('button', { type: 'button', className: 'item', 'aria-current': String(S.sel === i.id), onclick: () => view(i.id, up) }, face(i), h('span', { className: 'txt' }, h('b', {}, i.title), h('small', {}, t)), end);
 const sub = i => isOld(i) ? 'Eski müşteri' : endOf(i) ? `${trDate(endOf(i))}, ${left(i)}` : i.f.user || i.f.host || i.f.bank || i.f.dom || i.f.ssid || i.f.url || T[i.type][0];
 function drawList() {
   const n = s => String(s).toLocaleLowerCase('tr'), q = n(S.q || '');
@@ -318,7 +332,8 @@ function pane(sub, title, actions, ...kids) {
 }
 const blank = () => pane(false, '', null, h('div', { className: 'empty' }, icon(IC[S.cat] || 'vault'), h('p', {}, 'Bir kayıt seç veya yeni bir kayıt ekle.')));
 
-function view(id) {
+function view(id, up = null) {
+  S.up = up;
   const i = S.data.items.find(x => x.id === id), cust = i.type === 'musteri'; S.sel = id; drawList();
   const fld = (label, v, type) => {
     if (!v) return null;
@@ -328,16 +343,18 @@ function view(id) {
     return h('div', { className: 'field' }, h('div', {}, h('div', { className: 'mut' }, label), val), sec && eye(on => { val.textContent = on ? v : '••••••••••'; }),
       type === 'url' && /^https?:\/\//i.test(v) && ibtn(`Aç: ${label}`, 'external-link', () => window.open(v, '_blank', 'noopener,noreferrer')), !plain && ibtn(`Kopyala: ${label}`, 'copy', () => copy(v)));
   };
+  const own = !cust && S.data.items.find(x => x.id === i.cust);
   const shown = cust ? ['end', 'per', 'fee', 'paid', 'state'] : [];
   const fields = [...T[i.type][1].filter(f => !shown.includes(f[0])).map(([k, l, t]) => fld(l, i.f[k], t)), ...i.x.map(x => fld(x.l, x.v, 'pw')), fld('Not', i.note, 'area')].filter(Boolean);
   pane(true, '', tbtn('Düzenle', 'pencil', () => edit(i), 'soft'),
     h('div', { className: 'who' }, face(i), h('div', {}, h('h2', {}, i.title), h('p', { className: 'mut' }, `${T[i.type][0]}, son değişiklik ${new Date(i.at).toLocaleDateString('tr-TR')}`), pill(i))),
     cust && quick(i), cust && member(i), fields.length && h('section', {}, fields),
+    cust && linked(i), own && h('section', { className: 'rows' }, h('h3', {}, 'Bağlı müşteri'), row(own, sub(own), pill(own))),
+    (i.hist || []).length > 0 && h('details', {}, h('summary', {}, icon('history'), `Eski şifreler (${i.hist.length})`), [...i.hist].reverse().map(q => fld(`${q.l}, ${trDate(q.d)} tarihine kadar`, q.v, 'pw'))),
     h('div', { className: 'row end' },
       cust && (isOld(i) ? btn('Yeniden müşterim', () => patch(i.id, x => { x.f.state = 'Aktif'; }, 'Müşteri yeniden takipte.'))
         : btn('Artık müşterim değil', async () => {
-          const fee = Number(i.f.fee) || 0;
-          if (await ask('Takipten çıkarılsın mı?', `"${i.title}" takip listesinden çıkar, bilgileri silinmez.` + (fee > 0 && i.f.paid !== 'Ödendi' ? ` Bekleyen ${tl(fee)} da toplamdan düşer.` : ''), 'Evet, çıkar'))
+          if (await ask('Takipten çıkarılsın mı?', `"${i.title}" takip listesinden çıkar, bilgileri silinmez.` + (owed(i) ? ` Bekleyen ${tl(owed(i))} da toplamdan düşer.` : ''), 'Evet, çıkar'))
             patch(i.id, x => { x.f.state = 'Artık müşterim değil'; }, 'Takipten çıkarıldı.'); })),
       tbtn('Sil', 'trash-2', async () => {
         if (!await ask('Kayıt silinsin mi?', `"${i.title}" çöp kutusuna taşınır. 30 gün içinde geri alabilirsin.`, 'Evet, sil', true)) return;
@@ -347,6 +364,11 @@ function view(id) {
           d.gone = { ...d.gone, [id]: now }; d.dirty++; return d;
         }); S.sel = null; back(); toast('Çöp kutusuna taşındı.'); } catch (e) { toast(e.message); }
       }, 'bad')));
+}
+function linked(i) {
+  const l = S.data.items.filter(x => x.cust === i.id);
+  return h('section', { className: 'rows' }, h('h3', {}, l.length ? `Bağlı kayıtlar (${l.length})` : 'Bağlı kayıtlar'), !l.length && h('p', { className: 'mut' }, 'Bu müşterinin domain, sunucu ve site şifrelerini buraya bağla.'),
+    l.map(x => row(x, T[x.type][0], icon('chevron-right'), i.id)), h('div', { className: 'pad' }, tbtn('Kayıt bağla', 'plus', () => edit(null, 'giris', i.id), 'soft')));
 }
 async function patch(id, fn, msg) {
   try { await commit(d => { const i = d.items.find(x => x.id === id); fn(i); i.at = Date.now(); d.dirty++; return d; }); drawNav(); view(id); toast(msg); } catch (e) { toast(e.message); }
@@ -360,7 +382,7 @@ function waText(i) { // gönderecek bir şey yoksa null
   if (isOld(i)) return null;
   const e = endOf(i), n = e && days(e), fee = Number(i.f.fee) || 0, hi = `Merhaba${i.f.who ? ' ' + i.f.who : ''}, `;
   if (e && n <= 30) return hi + `${i.title} üyeliğiniz ${trDate(e)} tarihinde ${n < 0 ? 'sona erdi' : 'sona eriyor'}.` + (fee ? ` Yenileme ücreti ${tl(fee)}.` : '') + ' Yenilemek ister misiniz?';
-  return fee && i.f.paid !== 'Ödendi' ? hi + `${i.title} için ${tl(fee)} tutarındaki ödemeniz bekleniyor. Teşekkürler.` : null;
+  return owed(i) ? hi + `${i.title} için ${tl(owed(i))} tutarındaki ödemeniz bekleniyor. Teşekkürler.` : null;
 }
 function quick(i) {
   const tel = i.f.tel, t = waText(i), q = (label, text, ic, f) => h('button', { type: 'button', 'aria-label': label, onclick: f }, icon(ic), text), url = /^https?:\/\//i.test(i.f.url || '') && i.f.url;
@@ -403,39 +425,64 @@ function trash() {
       }, 'Tamamen silindi.'); }, 'bad')))));
 }
 function member(i) {
-  const m = PERIOD[i.f.per], e = endOf(i), next = m && e && addMonths(e, m), fee = Number(i.f.fee) || 0, start = m && e ? addMonths(e, -m) : i.f.start;
+  const m = PERIOD[i.f.per], e = endOf(i), next = m && e && addMonths(e, m), fee = Number(i.f.fee) || 0, owe = owed(i), start = m && e ? addMonths(e, -m) : i.f.start;
   const used = e && ISO.test(start || '') && start < e ? Math.min(100, Math.max(0, 100 * -days(start) / (days(e) - days(start)))) : null;
   const fill = h('div'); if (used !== null) fill.style.width = used + '%';
   return h('section', { className: 'mem' },
     h('div', { className: 'fee' }, h('b', {}, fee ? tl(fee) : 'Ücret girilmedi'), h('span', { className: 'mut' }, i.f.per || '')),
     h('p', {}, e ? `Bitiş ${trDate(e)}, ${left(i)}` : 'Bitiş tarihi girilmedi'),
     used !== null && !isOld(i) && h('div', { className: 'meter' + (days(e) < 0 ? ' bad' : days(e) <= 30 ? ' warn' : ''), 'aria-hidden': 'true' }, fill),
+    owe > 0 && h('p', {}, owe !== fee ? `Kalan borç ${tl(owe)}` : 'Ödeme bekleniyor'),
     h('div', { className: 'row' },
-      fee > 0 && i.f.paid !== 'Ödendi' && btn(`${tl(fee)} ödeme alındı`, () => patch(i.id, x => { x.f.paid = 'Ödendi'; (x.pay ||= []).push({ d: today(), n: fee }); }, 'Ödeme işlendi.'), 'main'),
-      !isOld(i) && next && btn(`${trDate(next)} tarihine uzat`, () => patch(i.id, x => { x.f.end = next; x.f.paid = 'Bekliyor'; }, 'Süre uzatıldı, yeni dönemin ödemesi bekleniyor. Takvime yeni hatırlatma ekle.'), 'soft')),
+      owe > 0 && btn(`${tl(owe)} ödeme alındı`, () => patch(i.id, x => takePay(x, owed(x)), 'Ödeme işlendi.'), 'main'),
+      owe > 0 && btn('Kısmi ödeme', () => {
+        const n = money();
+        askForm('Kısmi ödeme', [h('label', {}, 'Alınan tutar (TL)', n)], 'Ödemeyi işle', async () => {
+          const v = amount(n); if (v > owe) throw Error(`En fazla ${tl(owe)} girebilirsin.`);
+          await patch(i.id, x => takePay(x, v), 'Ödeme işlendi.');
+        });
+      }, 'soft'),
+      !isOld(i) && next && btn(`${trDate(next)} tarihine uzat`, () => patch(i.id, x => { x.debt = owed(x); x.f.end = next; x.f.paid = 'Bekliyor'; }, 'Süre uzatıldı, yeni dönemin ödemesi bekleniyor. Takvime yeni hatırlatma ekle.'), 'soft'),
+      btn('Gider ekle', () => {
+        const t = h('input', { autocomplete: 'off', placeholder: 'Domain, hosting…' }), n = money();
+        askForm('Gider ekle', [h('label', {}, 'Gider adı', t), h('label', {}, 'Tutar (TL)', n)], 'Gideri kaydet', async () => {
+          const v = amount(n); await patch(i.id, x => { (x.out ||= []).push({ d: today(), t: t.value.trim() || 'Gider', n: v }); }, 'Gider kaydedildi.');
+        });
+      }, 'soft')),
+    (i.pay || []).length + (i.out || []).length > 0 && h('p', { className: 'net' }, `Bu yıl: ${tl(yearSum(i.pay))} gelir, ${tl(yearSum(i.out))} gider, net ${tl(yearSum(i.pay) - yearSum(i.out))}`),
     (i.pay || []).length > 0 && h('h3', {}, 'Alınan ödemeler'),
     (i.pay || []).map((q, n) => h('div', { className: 'field' }, h('div', {}, `${trDate(q.d)}: ${tl(q.n)}`), ibtn('Ödemeyi kaldır', 'x', async () => {
-      if (await ask('Ödeme kaydı silinsin mi?', `${trDate(q.d)} tarihli ${tl(q.n)} silinir ve durum "Bekliyor" olur.`, 'Evet, sil', true)) patch(i.id, x => { x.pay.splice(n, 1); x.f.paid = 'Bekliyor'; }, 'Ödeme kaydı silindi.'); }))).reverse());
+      if (await ask('Ödeme kaydı silinsin mi?', `${trDate(q.d)} tarihli ${tl(q.n)} silinir ve borca geri eklenir.`, 'Evet, sil', true)) patch(i.id, x => {
+        const [g] = x.pay.splice(n, 1), old = g.p !== undefined && g.p !== cur(x); // eski dönemin ödemesi borca döner
+        x.debt = Math.round(100 * ((x.f.paid === 'Ödendi' ? 0 : x.debt || 0) + (old ? g.n : g.b || 0))) / 100; x.f.paid = 'Bekliyor';
+      }, 'Ödeme kaydı silindi.'); }))).reverse(),
+    (i.out || []).length > 0 && h('h3', {}, 'Giderler'),
+    (i.out || []).map((q, n) => h('div', { className: 'field' }, h('div', {}, `${trDate(q.d)}: ${q.t}, ${tl(q.n)}`), ibtn('Gideri kaldır', 'x', async () => {
+      if (await ask('Gider silinsin mi?', `${q.t}, ${tl(q.n)}`, 'Evet, sil', true)) patch(i.id, x => { x.out.splice(n, 1); }, 'Gider silindi.'); }))).reverse());
 }
+const money = () => h('input', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' });
+const amount = i => { const v = Math.round(100 * Number(i.value)) / 100; if (!(v > 0)) throw Error('Geçerli bir tutar yaz.'); return v; };
 function track() {
-  const u = due(), y = today().slice(0, 4), got = S.data.items.flatMap(i => i.pay || []).filter(q => q.d.startsWith(y)).reduce((a, q) => a + q.n, 0);
+  const u = due(), y = today().slice(0, 4), got = yearSum(S.data.items.flatMap(i => i.pay || [])), spent = yearSum(S.data.items.flatMap(i => i.out || []));
   const active = S.data.items.filter(i => i.type === 'musteri' && !isOld(i)).length;
   const sec = (t, l, f, end = () => null) => l.length > 0 && h('section', { className: 'rows' }, h('h3', {}, `${t} (${l.length})`), l.map(i => row(i, f(i), end(i))));
-  pane(false, 'Takip', null, h('div', { className: 'hero' }, h('span', {}, 'Bekleyen ödeme'), h('strong', {}, tl(u.unpaid.reduce((a, i) => a + Number(i.f.fee), 0))),
-      h('div', {}, h('p', {}, h('b', {}, tl(got)), `${y} yılında alınan`), h('p', {}, h('b', {}, active), 'aktif müşteri'))),
+  pane(false, 'Takip', null, h('div', { className: 'hero' }, h('span', {}, 'Bekleyen ödeme'), h('strong', {}, tl(u.unpaid.reduce((a, i) => a + owed(i), 0))),
+      h('div', {}, h('p', {}, h('b', {}, tl(got)), `${y} yılında alınan`), spent > 0 && h('p', {}, h('b', {}, tl(got - spent)), 'gider sonrası net'), h('p', {}, h('b', {}, active), 'aktif müşteri'))),
     small.matches && backupNote(),
-    sec('Süresi dolan', u.over, sub), sec('30 gün içinde dolacak', u.soon, sub), sec('Ödeme bekleyen', u.unpaid, i => i.f.pack || i.f.per || '', i => h('b', { className: 'sum' }, tl(i.f.fee))),
+    sec('Süresi dolan', u.over, sub), sec('30 gün içinde dolacak', u.soon, sub), sec('Ödeme bekleyen', u.unpaid, i => i.f.pack || i.f.per || '', i => h('b', { className: 'sum' }, tl(owed(i)))),
     !active ? h('div', { className: 'empty' }, icon('users'), h('b', {}, 'Henüz müşteri yok'), h('p', {}, 'Müşteri ekle, bitiş tarihini ve ödemesini buradan izle.'), h('div', { className: 'row' }, btn('Müşteri ekle', () => edit(null, 'musteri'), 'main')))
       : !u.over.length && !u.soon.length && !u.unpaid.length && h('div', { className: 'empty' }, icon('check'), h('b', {}, 'Bekleyen iş yok'), h('p', {}, '30 gün içinde biten üyelik veya bekleyen ödeme görünmüyor.')));
 }
-function edit(item, want) {
+function edit(item, want, cust = item?.cust || '') {
   let type = item?.type || want || (T[S.cat] ? S.cat : S.cat === 'takip' && small.matches ? 'musteri' : 'giris');
   const HEAD = { who: 'İletişim', pack: 'Üyelik ve ödeme', admin: 'Giriş bilgileri' };
   const vals = { ...(item?.f || {}) }, extra = structuredClone(item?.x || []);
   const title = h('input', { value: item?.title || '', autocomplete: 'off' }), note = h('textarea', { value: item?.note || '' });
+  const own = h('select', {}, h('option', { value: '' }, 'Yok'), S.data.items.filter(i => i.type === 'musteri').sort((a, b) => a.title.localeCompare(b.title, 'tr')).map(i => h('option', { value: i.id, selected: i.id === cust }, i.title)));
+  const ownBox = h('label', {}, 'Bağlı müşteri', own);
   const box = h('div', { className: 'grid' }), xbox = h('div');
   const area = (v, on) => { const t = h('textarea', { value: v, spellcheck: false, className: 'mono masked', oninput: () => on(t.value), onfocus: () => t.classList.remove('masked'), onblur: () => t.classList.add('masked') }); return t; };
-  const fields = () => box.replaceChildren(...T[type][1].flatMap(f => type === 'musteri' && HEAD[f[0]] ? [h('h3', {}, HEAD[f[0]]), one(f)] : [one(f)]));
+  const fields = () => (ownBox.hidden = type === 'musteri' || own.options.length < 2, box).replaceChildren(...T[type][1].flatMap(f => type === 'musteri' && HEAD[f[0]] ? [h('h3', {}, HEAD[f[0]]), one(f)] : [one(f)]));
   const one = ([k, l, t]) => {
     const on = v => vals[k] = v;
     if (t === 'area') return h('label', {}, l, area(vals[k] || '', on));
@@ -453,8 +500,8 @@ function edit(item, want) {
   const sel = h('select', { onchange: () => { for (const [k, , t] of T[type][1]) if (Array.isArray(t) && !item?.f[k]) delete vals[k]; type = sel.value; fields(); } }, Object.entries(T).map(([k, t]) => h('option', { value: k, selected: k === type }, t[0])));
   fields(); extras();
   const f0 = form([
-    h('label', {}, 'Tür', sel), h('label', {}, 'Başlık', title), box, h('label', {}, 'Not', note), xbox,
-    h('div', { className: 'row' }, tbtn('Özel alan ekle', 'plus', () => { extra.push({ l: '', v: '' }); extras(); }), btn('Vazgeç', () => { dirty = false; item ? view(item.id) : back(); }))],
+    h('label', {}, 'Tür', sel), h('label', {}, 'Başlık', title), ownBox, box, h('label', {}, 'Not', note), xbox,
+    h('div', { className: 'row' }, tbtn('Özel alan ekle', 'plus', () => { extra.push({ l: '', v: '' }); extras(); }), btn('Vazgeç', () => { dirty = false; item ? view(item.id) : cust ? view(cust) : back(); }))],
     'Kaydet', async () => {
       if (!title.value.trim()) throw Error('Başlık yaz.');
       if (type === 'musteri' && vals.start && vals.end && vals.end < vals.start) throw Error('Bitiş tarihi başlangıçtan önce olamaz.');
@@ -462,10 +509,18 @@ function edit(item, want) {
       const lost = Object.entries(vals).filter(([k, v]) => v && !(k in f)); // tür değişince veri kaybolmasın
       const old = Object.values(T).flatMap(t => t[1]);
       const x = [...extra.filter(e => e.v).map(e => ({ l: e.l || 'Özel alan', v: e.v })), ...lost.map(([k, v]) => ({ l: (T[item?.type]?.[1] || old).find(z => z[0] === k)?.[1] || k, v }))];
-      const it = { id: item?.id || crypto.randomUUID(), type, title: title.value.trim(), f, x, note: note.value, at: Date.now(), ...(item?.pay && { pay: item.pay }) };
+      const it = { id: item?.id || crypto.randomUUID(), type, title: title.value.trim(), f, x, note: note.value, at: Date.now(), ...(type !== 'musteri' && own.value && { cust: own.value }) };
+      const was = item && S.data.items.find(z => z.id === item.id); // eşitleme arada değiştirmiş olabilir
+      if (was) {
+        for (const k of ['pay', 'out', 'debt']) if (was[k]) it[k] = structuredClone(was[k]);
+        for (const q of it.pay || []) if (q.p === cur(was)) q.p = cur(it); // tarih düzeltmesi ödemeyi düşürmesin
+        if (it.f.paid === 'Ödendi') delete it.debt;
+        const gone = T[was.type][1].filter(([k, , t]) => ['pw', 'area'].includes(t) && was.f[k] && was.f[k] !== it.f[k] && !it.x.some(e => e.v === was.f[k])).map(([k, l]) => ({ l, v: was.f[k], d: today() }));
+        const hist = [...(was.hist || []), ...gone].slice(-10); if (hist.length) it.hist = hist;
+      }
       await commit(d => { const n = d.items.findIndex(z => z.id === it.id); n < 0 ? d.items.push(it) : d.items[n] = it; d.dirty++; return d; });
       if (T[S.cat] && S.cat !== type) S.cat = type; if (['ayar', 'denetim', 'cop'].includes(S.cat)) S.cat = 'hepsi';
-      draw(); view(it.id); toast('Kaydedildi.');
+      draw(); view(it.id, !item && it.cust ? it.cust : null); toast('Kaydedildi.');
     });
   f0.classList.add('edit'); f0.addEventListener('input', () => { dirty = true; });
   pane(true, item ? 'Kaydı düzenle' : 'Yeni kayıt', null, f0);
@@ -486,7 +541,7 @@ function settings() {
   const p = secretIn();
   const bt = S.data.backup ? `Son yedek: ${new Date(S.data.backup).toLocaleString('tr-TR')}.` : 'Henüz yedek almadın.';
   const link = (t, id) => h('button', { type: 'button', className: 'item', onclick: () => go(id) }, h('span', { className: 'face' }, icon(IC[id])), h('span', { className: 'txt' }, h('b', {}, t)), icon('chevron-right'));
-  pane(false, 'Ayarlar ve yedek', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')), syncCard(),
+  pane(false, 'Ayarlar ve yedek', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')), syncCard(), bioCard(),
     h('section', {}, h('h3', {}, 'Şifreli yedek'), h('p', { className: 'mut' }, `${bt} Tarayıcı verilerini silersen kasa da silinir. Yedek dosyası şifrelidir, USB belleğe veya buluta koyabilirsin.`),
       h('div', { className: 'row' }, btn('Yedek indir', async () => {
         await busy.catch(() => {});

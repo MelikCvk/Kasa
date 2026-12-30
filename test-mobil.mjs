@@ -1,7 +1,7 @@
 // Telefon ekranlarında taşma ve küçük düğme kontrolü
 import { createRequire } from 'node:module'; import http from 'node:http'; import fs from 'node:fs'; const { chromium, devices } = createRequire(import.meta.url)('playwright');
 fs.mkdirSync('shots',{recursive:true});const bozuk=[],R=new URL('telefon',import.meta.url).pathname,O='shots/',M='kotami-rebolu-sunaki';
-const s=http.createServer((q,r)=>{const f=q.url==='/'?'/index.html':q.url;try{const d=fs.readFileSync(R+f);r.setHeader('content-type',{html:'text/html',js:'text/javascript',png:'image/png',webmanifest:'application/manifest+json'}[f.split('.').pop()]);r.end(d)}catch{r.statusCode=404;r.end()}}).listen(0);await new Promise(r=>setTimeout(r,100));
+const s=http.createServer((q,r)=>{const f=q.url==='/'?'/index.html':q.url;try{const d=fs.readFileSync(R+f);r.setHeader('content-type',{html:'text/html',js:'text/javascript',png:'image/png',json:'application/json'}[f.split('.').pop()]);r.end(d)}catch{r.statusCode=404;r.end()}}).listen(0);await new Promise(r=>setTimeout(r,100));
 const b=await chromium.launch();
 await Promise.all([['kucuk',{...devices['Pixel 7'],viewport:{width:320,height:568},screen:{width:320,height:568}}],['android',devices['Pixel 7']],['iphone',devices['iPhone 13']]].map(async([n,d])=>{const c=await b.newContext({...d,deviceScaleFactor:1}),p=await c.newPage();p.setDefaultTimeout(8000);p.on('dialog',d=>d.accept());p.on('pageerror',e=>bozuk.push([n,e.message]));if(n==='iphone')await p.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true}));
  const B=x=>p.getByRole('button',{name:x,exact:true}),nav=x=>p.locator('nav').getByRole('button',{name:x}).click();
