@@ -172,10 +172,17 @@ addEventListener('focus', () => { if (clipDirty) { clearTimeout(clipTimer); clip
 
 // --- Giriş ekranları ---
 function gate(...kids) { paint(false); root.replaceChildren(h('main', { className: 'gate' }, mark(), kids)); root.querySelector('input')?.focus(); }
-function paint(deep) { // koyu kilit ekranı ve telefonun üst çubuğu
-  document.body.classList.toggle('deep', deep);
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = deep ? '#0b2f3a' : matchMedia('(prefers-color-scheme:dark)').matches ? '#101617' : '#f3f4f2';
+// Görünüm bu cihazda saklanır, kasa açılmadan da bilinir. Seçilmemişse gündüz.
+const nightNow = matchMedia('(prefers-color-scheme:dark)');
+let theme = 'gunduz', deepNow = false; try { theme = localStorage.getItem('kasa.gorunum') || theme; } catch {}
+const isNight = () => theme === 'gece' || (theme === 'oto' && nightNow.matches);
+function paint(deep = deepNow) { // kilit ekranı ve telefonun üst çubuğu
+  deepNow = deep; const n = isNight(), r = document.documentElement; r.style.colorScheme = n ? 'dark' : 'light'; r.classList.toggle('gece', n); document.body.classList.toggle('deep', deep && n);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = !n ? '#f3f4f2' : deep ? '#0b2f3a' : '#101617';
 }
+nightNow.addEventListener('change', () => paint());
+function setTheme(v) { theme = v; try { localStorage.setItem('kasa.gorunum', v); } catch {} paint(); }
+const themeBtn = (text, c = '') => { const b = h('button', { type: 'button', className: 'tema ' + c, 'aria-label': 'Gündüz / gece görünümü', title: 'Gündüz / gece görünümü', onclick: () => setTheme(isNight() ? 'gunduz' : 'gece') }, icon('moon'), icon('sun'), text); return b; };
 function form(kids, label, submit) {
   const err = h('p', { className: 'err', role: 'alert' }), b = h('button', { className: 'main' }, label);
   return h('form', { onsubmit: async e => {
@@ -298,7 +305,7 @@ function drawNav() {
   const count = k => items.filter(i => i.type === k).length;
   navEl.replaceChildren(h('div', { className: 'brand' }, mark(), 'Kasa'), tbtn('Yeni', 'plus', newItem, 'main'), b('takip', 'Panel', n), b('rapor', 'Rapor'), h('hr'), b('hepsi', 'Tümü', items.length),
     ...Object.entries(T).filter(([k]) => S.allTypes || count(k) || S.cat === k).map(([k, t]) => b(k, t[0], count(k))), tbtn(S.allTypes ? 'Boş türleri gizle' : 'Diğer türler', 'chevron-right', () => { S.allTypes = !S.allTypes; drawNav(); }, S.allTypes ? 'more up' : 'more'),
-    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', bin), b('ayar', 'Ayarlar'), tbtn('Kilitle', 'lock', lock));
+    h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', bin), b('ayar', 'Ayarlar'), themeBtn('Gündüz / gece'), tbtn('Kilitle', 'lock', lock));
   chipEl.replaceChildren(b('hepsi', 'Tümü', items.length), ...Object.entries(T).filter(([k]) => count(k) || S.cat === k).sort((x, y) => count(y[0]) - count(x[0])).map(([k, t]) => b(k, t[0], count(k))));
   tabEl.replaceChildren(b('takip', 'Panel', n), b('hepsi', 'Kayıtlar', 0, S.cat === 'hepsi' || !!T[S.cat]), tbtn('Yeni', 'plus', newItem, 'add'), b('ayar', 'Ayarlar', 0));
   const wide = WIDE.includes(S.cat); appEl.classList.toggle('wide', wide); appEl.dataset.tab = ['takip', 'rapor'].includes(S.cat) ? 'takip' : wide ? 'ayar' : 'liste';
@@ -333,7 +340,7 @@ function empty() {
 // sub: telefonda geri düğmeli sayfa mı, ana sekme mi
 function pane(sub, title, actions, ...kids) {
   dirty = false; setSub(sub);
-  detEl.replaceChildren(h('div', { className: 'bar' }, sub && ibtn('Geri', 'chevron-left', back, 'only-m'), title ? h('h2', {}, title) : h('span'), actions, !sub && h('span', { className: 'only-m' }, ibtn('Kilitle', 'lock', lock))), ...[S.cat !== 'takip' && tipEl, ...kids].flat(9).filter(Boolean));
+  detEl.replaceChildren(h('div', { className: 'bar' }, sub && ibtn('Geri', 'chevron-left', back, 'only-m'), title ? h('h2', {}, title) : h('span'), actions, !sub && h('span', { className: 'only-m' }, themeBtn('', 'ib'), ibtn('Kilitle', 'lock', lock))), ...[S.cat !== 'takip' && tipEl, ...kids].flat(9).filter(Boolean));
   detEl.scrollTop = 0;
 }
 const blank = () => pane(false, '', null, h('div', { className: 'empty' }, icon(IC[S.cat] || 'vault'), h('p', {}, 'Bir kayıt seç veya yeni bir kayıt ekle.')));
@@ -537,8 +544,9 @@ function settings() {
   const p = secretIn();
   const bt = S.data.backup ? `Son yedek: ${new Date(S.data.backup).toLocaleString('tr-TR')}.` : 'Henüz yedek almadın.';
   const link = (t, id) => h('button', { type: 'button', className: 'item', onclick: () => go(id) }, h('span', { className: 'face' }, icon(IC[id])), h('span', { className: 'txt' }, h('b', {}, t)), icon('chevron-right'));
-  const st = S.data.sync;
-  pane(false, 'Ayarlar', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')), installCard(),
+  const st = S.data.sync, seg = h('div', { className: 'seg', role: 'group', 'aria-label': 'Görünüm' });
+  const segs = () => seg.replaceChildren(...[['gunduz', 'Gündüz', 'sun'], ['gece', 'Gece', 'moon'], ['oto', 'Otomatik', 'smartphone']].map(([v, l, ic]) => { const b = tbtn(l, ic, () => { setTheme(v); segs(); seg.querySelector('[aria-pressed=true]').focus(); }); b.setAttribute('aria-pressed', theme === v); return b; })); segs();
+  pane(false, 'Ayarlar', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')), h('section', {}, h('h3', {}, 'Görünüm'), seg), installCard(),
     web && group('esit', 'refresh-cw', 'Cihaz eşitleme', st ? netState.err || 'Açık' : 'Kapalı', syncCard()),
     group('yedek', 'download', 'Yedek', S.data.backup ? `Son yedek ${new Date(S.data.backup).toLocaleDateString('tr-TR')}` : 'Henüz yedek almadın', h('section', {}, h('h3', {}, 'Şifreli yedek'), h('p', { className: 'mut' }, `${bt} Tarayıcı verilerini silersen kasa da silinir. Yedek dosyası şifrelidir, USB belleğe veya buluta koyabilirsin.`),
       h('div', { className: 'row' }, btn('Yedek indir', async () => {
