@@ -1,15 +1,15 @@
 // --- Eşitleme (yalnızca web sürümü) ---
 // Sunucu şifreli dosyayı ve sıra numarasını tutar. Birleştirme cihazda, açık veriyle yapılır.
 const web = location.protocol !== 'file:';
-const NET = { kod: 'Eşitleme kodu geçersiz.', bos: 'Sunucuda kasa yok.', dolu: 'Bu sunucuda zaten bir kasa var. Diğer cihazındaki eşitleme koduyla bağlan.', klasor: 'Sunucu veri klasörünü oluşturamadı. Klasör yazma iznini kontrol et.', sqlite: 'Sunucuda SQLite kapalı. Plesk PHP ayarlarından pdo_sqlite eklentisini aç.', buyuk: 'Kasa sunucu için çok büyük.', posta: 'Sunucu e-posta gönderemedi. Plesk’te bu alan adı için posta hizmeti açık mı?', adres: 'E-posta adresi geçersiz.', yanlis: 'Kod yanlış veya süresi doldu. E-postayı kaldırıp yeniden kod iste.', bekle: 'Az önce gönderildi. Bir dakika sonra yeniden dene.', gunyok: 'O günün yedeği artık yok.' };
+const NET = { kod: 'Eşitleme kodu geçersiz.', bos: 'Sunucuda kasa yok.', dolu: 'Bu sunucuda zaten bir kasa var. Diğer cihazındaki eşitleme koduyla bağlan.', klasor: 'Sunucu veri klasörünü oluşturamadı. Klasör yazma iznini kontrol et.', sqlite: 'Sunucuda SQLite kapalı. Plesk PHP ayarlarından pdo_sqlite eklentisini aç.', buyuk: 'Kasa sunucu için çok büyük.', posta: 'Sunucu e-posta gönderemedi. Aşağıdan gönderen posta kutusu ekle.', adres: 'E-posta adresi geçersiz.', yanlis: 'Kod yanlış veya süresi doldu. E-postayı kaldırıp yeniden kod iste.', bekle: 'Az önce gönderildi. Bir dakika sonra yeniden dene.', gunyok: 'O günün yedeği artık yok.' };
 let prevDek = null; // parola bu oturumda değiştiyse sunucudaki eski kopyayı açmak için
 let net = { rev: null, remote: null, wrap: null }, netBusy = null, netAgain = false, netTimer = null, netState = { t: 0, err: '', need: null };
 async function api(is, code, body = {}) {
   let r; try {
-    r = await fetch('api.php', { method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000), headers: { 'Content-Type': 'application/json', 'X-Kasa-Kod': cleanRec(code) }, body: JSON.stringify({ is, ...body }) });
+    r = await fetch('api.php', { method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(['posta', 'postala'].includes(is) ? 60000 : 15000), headers: { 'Content-Type': 'application/json', 'X-Kasa-Kod': cleanRec(code) }, body: JSON.stringify({ is, ...body }) });
   } catch { throw Object.assign(Error('İnternet yok veya sunucuya ulaşılamıyor.'), { net: 'yok' }); }
   let j; try { j = await r.json(); } catch { throw Error('Sunucu beklenen cevabı vermedi. PHP açık mı, api.php yüklendi mi?'); }
-  if (!r.ok || j.hata) throw Object.assign(Error(NET[j.hata] || 'Sunucuda bir hata oluştu.'), { net: j.hata });
+  if (!r.ok || j.hata) throw Object.assign(Error((NET[j.hata] || 'Sunucuda bir hata oluştu.') + (typeof j.neden === 'string' ? ` Neden: ${j.neden.slice(0, 220)}` : '')), { net: j.hata });
   return j;
 }
 const byId = l => [...l].sort((a, b) => a.id < b.id ? -1 : 1), byKey = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1);

@@ -25,6 +25,7 @@ function db(): PDO {
     $db = new PDO('sqlite:' . dbFile(), null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]);
     $db->exec('PRAGMA secure_delete = ON');
     $db->exec('CREATE TABLE IF NOT EXISTS takvim (id INTEGER PRIMARY KEY CHECK (id = 1), kod TEXT NOT NULL, gunler TEXT NOT NULL)');
+    $db->exec('CREATE TABLE IF NOT EXISTS gonderen (id INTEGER PRIMARY KEY CHECK (id = 1), sunucu TEXT NOT NULL, adres TEXT NOT NULL, parola TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS gecmis (gun TEXT PRIMARY KEY, veri TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS posta (id INTEGER PRIMARY KEY CHECK (id = 1), adres TEXT NOT NULL, onay INTEGER NOT NULL, kod TEXT, deneme INTEGER NOT NULL, istek INTEGER NOT NULL, son INTEGER NOT NULL, sira INTEGER NOT NULL, hata INTEGER NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS kasa (id INTEGER PRIMARY KEY CHECK (id = 1), kod TEXT NOT NULL, rev INTEGER NOT NULL, veri TEXT, zaman TEXT NOT NULL)');
@@ -34,14 +35,63 @@ function db(): PDO {
 // Yedek günü Türkiye saatine göredir
 function gun(string $t = 'now'): string { return (new DateTime($t))->setTimezone(new DateTimeZone('Europe/Istanbul'))->format('Y-m-d'); }
 
-function mektup(string $to, string $subject, string $text, ?string $file = null): bool {
+// Gönderilemezse nedeni döner, gönderilirse null
+function mektup(string $to, string $subject, string $text, ?string $file, ?array $from): ?string {
     $host = strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]);
-    if (!preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/D', $host)) return false;
-    $b = 'kasa-' . bin2hex(random_bytes(12));
+    if (!preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/D', $host)) return 'alan adı okunamadı';
+    $b = 'kasa-' . bin2hex(random_bytes(12)); $me = $from['adres'] ?? "kasa@$host";
     $part = fn(string $head, string $body) => "--$b\r\n$head\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($body), 76, "\r\n");
     $m = $part('Content-Type: text/plain; charset=utf-8', $text);
     if ($file !== null) { $n = 'kasa-' . gun() . '.kasa'; $m .= $part("Content-Type: application/octet-stream; name=\"$n\"\r\nContent-Disposition: attachment; filename=\"$n\"", $file); }
-    return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $m . "--$b--\r\n", ['From' => "Kasa <kasa@$host>", 'MIME-Version' => '1.0', 'Content-Type' => "multipart/mixed; boundary=\"$b\""]);
+    $m .= "--$b--\r\n"; $subject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+    $head = ['From' => "Kasa <$me>", 'MIME-Version' => '1.0', 'Content-Type' => "multipart/mixed; boundary=\"$b\""];
+    $why = '';
+    if (!$from) {
+        if (function_exists('mail')) { if (@mail($to, $subject, $m, $head)) return null; $why = 'PHP mail gönderemedi, '; } // bazı sunucularda mail() kapatılmıştır
+        else $why = 'PHP mail kapalı, ';
+    }
+    $all = ['Date' => date('r'), 'Message-ID' => '<' . bin2hex(random_bytes(12)) . "@$host>", 'To' => $to, 'Subject' => $subject] + $head;
+    $raw = implode('', array_map(fn($k, $v) => "$k: $v\r\n", array_keys($all), $all)) . "\r\n" . $m;
+    $e = smtp($from ?? ['sunucu' => 'localhost', 'adres' => $me, 'parola' => null], $host, $to, $raw);
+    return $e === null ? null : $why . $e;
+}
+
+// Sunucunun kendi posta servisi dışında bağlantı her zaman şifreli ve sertifikası doğrulanmış olmalıdır
+function smtp(array $from, string $host, string $to, string $raw): ?string {
+    if (!function_exists('stream_socket_client')) return 'sunucu dışarı bağlantıya kapalı';
+    $local = $from['sunucu'] === 'localhost'; $s = false;
+    foreach ($local ? [['tcp://127.0.0.1:', 587], ['tcp://127.0.0.1:', 25]] : [["ssl://{$from['sunucu']}:", 465], ["tcp://{$from['sunucu']}:", 587]] as [$u, $port])
+        if ($s = @stream_socket_client($u . $port, $no, $err, 6)) break;
+    if (!$s) return 'posta servisine bağlanılamadı';
+    stream_set_timeout($s, 10);
+    $ask = function (?string $line, string $want) use ($s): ?string {
+        if ($line !== null) fwrite($s, $line . "\r\n");
+        do { $r = fgets($s, 1000); } while (is_string($r) && ($r[3] ?? '') === '-');
+        return is_string($r) && str_starts_with($r, $want) ? null : (is_string($r) ? trim(preg_replace('/[^\x20-\x7E]/', '', substr($r, 0, 140))) : 'cevap yok');
+    };
+    $run = function () use ($ask, $s, $from, $host, $to, $raw, $local, $port): ?string {
+        if ($e = $ask(null, '220') ?? $ask("EHLO $host", '250')) return $e;
+        if (!$local && $port === 587) {
+            if ($e = $ask('STARTTLS', '220')) return $e;
+            if (!@stream_socket_enable_crypto($s, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) return 'posta sunucusunun sertifikası doğrulanamadı';
+            if ($e = $ask("EHLO $host", '250')) return $e;
+        }
+        if ($from['parola'] !== null && ($e = $ask('AUTH LOGIN', '334') ?? $ask(base64_encode($from['adres']), '334') ?? $ask(base64_encode($from['parola']), '235'))) return "giriş kabul edilmedi: $e";
+        if ($e = $ask("MAIL FROM:<{$from['adres']}>", '250') ?? $ask("RCPT TO:<$to>", '25') ?? $ask('DATA', '354')) return $e;
+        for ($n = 0, $all = $raw . '.'; $n < strlen($all); $n += $w) if (!($w = fwrite($s, substr($all, $n, 65536)))) return 'bağlantı koptu';
+        return $ask('', '250');
+    };
+    $e = $run(); @fwrite($s, "QUIT\r\n"); fclose($s);
+    return $e;
+}
+
+// Gönderen kutunun parolası eşitleme koduyla şifrelenir: veritabanını tek başına alan okuyamaz
+function kutuKey(string $code): string { return hash_hmac('sha256', 'kasa-gonderen', $code, true); }
+function gonderen(PDO $db, string $code): ?array {
+    $g = $db->query('SELECT * FROM gonderen')->fetch(PDO::FETCH_ASSOC); if (!$g) return null;
+    $x = base64_decode($g['parola']);
+    $p = openssl_decrypt(substr($x, 28), 'aes-256-gcm', kutuKey($code), OPENSSL_RAW_DATA, substr($x, 0, 12), substr($x, 12, 16));
+    return $p === false ? null : ['sunucu' => $g['sunucu'], 'adres' => $g['adres'], 'parola' => $p];
 }
 
 // Takvim uygulamalarının çektiği salt okunur adres. İçinde yalnızca günler vardır, müşteri adı yoktur.
@@ -112,6 +162,7 @@ try {
     if ($act === 'durum') {
         $p = $db->query('SELECT adres, onay, son, hata FROM posta')->fetch(PDO::FETCH_ASSOC);
         out(['gunler' => $db->query('SELECT gun FROM gecmis ORDER BY gun DESC')->fetchAll(PDO::FETCH_COLUMN),
+            'gonderen' => $db->query('SELECT adres FROM gonderen')->fetchColumn() ?: null,
             'posta' => $p ? ['adres' => $p['adres'], 'onay' => (bool) $p['onay'], 'son' => $p['son'] * 1000, 'hata' => (bool) $p['hata']] : null]);
     }
     if ($act === 'gun') {
@@ -127,7 +178,22 @@ try {
         $pin = (string) random_int(100000, 999999);
         $db->exec('DELETE FROM posta');
         $db->prepare('INSERT INTO posta VALUES (1, ?, 0, ?, 0, ?, 0, 0, 0)')->execute([$to, hash('sha256', $pin . $hash), time()]);
-        if (!mektup($to, 'Kasa onay kodu', "Kasa onay kodun: $pin\r\n\r\nKod 30 dakika geçerlidir. Bunu sen istemediysen bu e-postayı sil.\r\n")) out(['hata' => 'posta']);
+        $from = gonderen($db, $code);
+        $db->exec('COMMIT'); // posta servisi yavaşsa veritabanı kilitli kalmasın
+        $e = mektup($to, 'Kasa onay kodu', "Kasa onay kodun: $pin\r\n\r\nKod 30 dakika geçerlidir. Bunu sen istemediysen bu e-postayı sil.\r\n", null, $from);
+        if ($e !== null) { $db->exec('DELETE FROM posta WHERE onay = 0'); out(['hata' => 'posta', 'neden' => $e]); }
+        out(['rev' => $rev]);
+    }
+    if ($act === 'gonderen') {
+        $db->exec('DELETE FROM gonderen'); $a = $in['adres'] ?? null;
+        if ($a !== null) {
+            $h = $in['sunucu'] ?? 'localhost'; $p = $in['parola'] ?? null;
+            if (!is_string($a) || strlen($a) > 254 || !filter_var($a, FILTER_VALIDATE_EMAIL)) out(['hata' => 'adres']);
+            if (!is_string($h) || !preg_match('/^(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+)$/D', $h) || !is_string($p) || $p === '' || strlen($p) > 500) out(['hata' => 'istek']);
+            if (!function_exists('openssl_encrypt')) out(['hata' => 'posta', 'neden' => 'PHP openssl kapalı']);
+            $iv = random_bytes(12); $tag = ''; $ct = openssl_encrypt($p, 'aes-256-gcm', kutuKey($code), OPENSSL_RAW_DATA, $iv, $tag);
+            $db->prepare('INSERT INTO gonderen VALUES (1, ?, ?, ?)')->execute([$h, $a, base64_encode($iv . $tag . $ct)]);
+        }
         $db->exec('COMMIT');
         out(['rev' => $rev]);
     }
@@ -145,11 +211,12 @@ try {
         if ($now && $p['istek'] > time() - 60) out(['hata' => 'bekle']);
         // Sıra önce ayrılır: iki cihaz aynı anda isterse tek e-posta gider
         $db->exec('UPDATE posta SET hata = 0, istek = ' . time() . ', sira = ' . (time() + 7 * 86400));
+        $from = gonderen($db, $code);
         $db->exec('COMMIT');
         $url = 'https://' . ($_SERVER['HTTP_HOST'] ?? '') . '/';
-        $sent = mektup($p['adres'], 'Kasa yedeğin, ' . date('d.m.Y', strtotime(gun())), "Kasanın şifreli yedeği ektedir.\r\n\r\nTelefonun kaybolursa:\r\n1. Ekteki dosyayı indir.\r\n2. $url adresini aç, \"Yedekten geri yükle\"yi seç.\r\n3. Ana parolanı veya kurtarma anahtarını yaz.\r\n\r\nDosya şifrelidir. Ana parolanı veya kurtarma anahtarını bu e-posta kutusunda saklama.\r\n", $row['veri']);
+        $e = mektup($p['adres'], 'Kasa yedeğin, ' . date('d.m.Y', strtotime(gun())), "Kasanın şifreli yedeği ektedir.\r\n\r\nTelefonun kaybolursa:\r\n1. Ekteki dosyayı indir.\r\n2. $url adresini aç, \"Yedekten geri yükle\"yi seç.\r\n3. Ana parolanı veya kurtarma anahtarını yaz.\r\n\r\nDosya şifrelidir. Ana parolanı veya kurtarma anahtarını bu e-posta kutusunda saklama.\r\n", $row['veri'], $from); $sent = $e === null;
         $db->exec($sent ? 'UPDATE posta SET son = ' . time() : 'UPDATE posta SET hata = 1, istek = 0, sira = ' . (time() + 86400));
-        out($sent ? ['rev' => $rev] : ['hata' => 'posta']);
+        out($sent ? ['rev' => $rev] : ['hata' => 'posta', 'neden' => $e]);
     }
     if ($act === 'takvim') {
         $db->exec('DELETE FROM takvim');
@@ -163,12 +230,12 @@ try {
         out(['rev' => $rev]);
     }
     if ($act === 'sil') {
-        foreach (['takvim', 'gecmis', 'posta', 'kasa'] as $t) $db->exec("DELETE FROM $t");
+        foreach (['takvim', 'gecmis', 'posta', 'gonderen', 'kasa'] as $t) $db->exec("DELETE FROM $t");
         $db->exec('COMMIT');
         out(['rev' => 0]);
     }
     out(['hata' => 'istek']);
 } catch (Throwable $e) {
     error_log('kasa: ' . $e->getMessage());
-    out(['hata' => 'sunucu']);
+    out(['hata' => 'sunucu', 'neden' => get_class($e) . ', satır ' . $e->getLine()]);
 }

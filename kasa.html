@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-n4okILtIEynAqFJ7uTrAHjwZOJiVjrt01OIIvWAaTjs=' 'wasm-unsafe-eval'; style-src 'sha256-bmkOrkqceANEvQEBKtHK8JlDYnkRQgf+A1PiLvnJqck='; base-uri 'none'; form-action 'none'">
+<html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oha/USl2I2MlRyy4BIQ8xMi+f3WvoWoTlTyMJYrDkrc=' 'wasm-unsafe-eval'; style-src 'sha256-+d94PxrksotNFQobuxJlgi19JupIohhaLn1iLM8xSZ0='; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Kasa</title>
 <style>:root{color-scheme:light;--bg:light-dark(#f3f4f2,#101617);--pane:light-dark(#fff,#192123);--ink:light-dark(#10242b,#e9eeee);--mut:light-dark(#566469,#9aa8ab);--line:light-dark(#e2e5e3,#2a3538);--acc:light-dark(#0e5a6e,#7fd0e2);--on:light-dark(#fff,#08262e);--tint:light-dark(#e3eef0,#20343a);--deep:#0b2f3a;--bad:light-dark(#b3261e,#ff9d92);--badbg:light-dark(#fce9e7,#43211e);--warn:light-dark(#8a4600,#ffc07a);--warnbg:light-dark(#fdeeda,#40301b);--ok:light-dark(#0e5a6e,#7fd0e2)}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -120,6 +120,7 @@ button.wide{display:inline-flex}
 .pickrow{display:flex;align-items:center;gap:10px;margin-top:6px}.pickrow label{flex:1;display:flex;align-items:center;gap:10px;margin:0;min-height:46px;color:var(--ink);font-size:16px;cursor:pointer}.pickrow label>*{margin:0}.pickrow label input{appearance:auto;-webkit-appearance:auto;width:22px;height:22px;min-height:0;padding:0;flex:none;accent-color:var(--acc)}.pickrow>input{width:118px;flex:none}dialog form h3{margin-top:18px}dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .grid>p.half{align-self:center;margin-top:20px}.grid>button.soft{margin-top:14px}
 @media(max-width:350px){.pickrow{gap:6px}.pickrow>input{width:100px;padding-inline:10px;font-size:16px}.pickrow label{font-size:15px;gap:8px}}
+.sender{margin:12px 0;padding:4px 16px 0;border:1px solid var(--line)}.sender[open]{padding-bottom:16px}.sender summary .ic{color:var(--mut);margin-left:auto;transition:transform .15s}
 </style></head><body><div id="root"></div><div id="toast" role="status" hidden></div>
 <script>/*!
  * hash-wasm (https://www.npmjs.com/package/hash-wasm)
@@ -221,15 +222,15 @@ function genPhrase() {
 // --- Eşitleme (yalnızca web sürümü) ---
 // Sunucu şifreli dosyayı ve sıra numarasını tutar. Birleştirme cihazda, açık veriyle yapılır.
 const web = location.protocol !== 'file:';
-const NET = { kod: 'Eşitleme kodu geçersiz.', bos: 'Sunucuda kasa yok.', dolu: 'Bu sunucuda zaten bir kasa var. Diğer cihazındaki eşitleme koduyla bağlan.', klasor: 'Sunucu veri klasörünü oluşturamadı. Klasör yazma iznini kontrol et.', sqlite: 'Sunucuda SQLite kapalı. Plesk PHP ayarlarından pdo_sqlite eklentisini aç.', buyuk: 'Kasa sunucu için çok büyük.', posta: 'Sunucu e-posta gönderemedi. Plesk’te bu alan adı için posta hizmeti açık mı?', adres: 'E-posta adresi geçersiz.', yanlis: 'Kod yanlış veya süresi doldu. E-postayı kaldırıp yeniden kod iste.', bekle: 'Az önce gönderildi. Bir dakika sonra yeniden dene.', gunyok: 'O günün yedeği artık yok.' };
+const NET = { kod: 'Eşitleme kodu geçersiz.', bos: 'Sunucuda kasa yok.', dolu: 'Bu sunucuda zaten bir kasa var. Diğer cihazındaki eşitleme koduyla bağlan.', klasor: 'Sunucu veri klasörünü oluşturamadı. Klasör yazma iznini kontrol et.', sqlite: 'Sunucuda SQLite kapalı. Plesk PHP ayarlarından pdo_sqlite eklentisini aç.', buyuk: 'Kasa sunucu için çok büyük.', posta: 'Sunucu e-posta gönderemedi. Aşağıdan gönderen posta kutusu ekle.', adres: 'E-posta adresi geçersiz.', yanlis: 'Kod yanlış veya süresi doldu. E-postayı kaldırıp yeniden kod iste.', bekle: 'Az önce gönderildi. Bir dakika sonra yeniden dene.', gunyok: 'O günün yedeği artık yok.' };
 let prevDek = null; // parola bu oturumda değiştiyse sunucudaki eski kopyayı açmak için
 let net = { rev: null, remote: null, wrap: null }, netBusy = null, netAgain = false, netTimer = null, netState = { t: 0, err: '', need: null };
 async function api(is, code, body = {}) {
   let r; try {
-    r = await fetch('api.php', { method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000), headers: { 'Content-Type': 'application/json', 'X-Kasa-Kod': cleanRec(code) }, body: JSON.stringify({ is, ...body }) });
+    r = await fetch('api.php', { method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(['posta', 'postala'].includes(is) ? 60000 : 15000), headers: { 'Content-Type': 'application/json', 'X-Kasa-Kod': cleanRec(code) }, body: JSON.stringify({ is, ...body }) });
   } catch { throw Object.assign(Error('İnternet yok veya sunucuya ulaşılamıyor.'), { net: 'yok' }); }
   let j; try { j = await r.json(); } catch { throw Error('Sunucu beklenen cevabı vermedi. PHP açık mı, api.php yüklendi mi?'); }
-  if (!r.ok || j.hata) throw Object.assign(Error(NET[j.hata] || 'Sunucuda bir hata oluştu.'), { net: j.hata });
+  if (!r.ok || j.hata) throw Object.assign(Error((NET[j.hata] || 'Sunucuda bir hata oluştu.') + (typeof j.neden === 'string' ? ` Neden: ${j.neden.slice(0, 220)}` : '')), { net: j.hata });
   return j;
 }
 const byId = l => [...l].sort((a, b) => a.id < b.id ? -1 : 1), byKey = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1);
@@ -734,6 +735,10 @@ function serverCard() {
   const paintIt = s => {
     const sel = h('select', {}, s.gunler.map(g => h('option', { value: g }, gunAdi(g)))), p = s.posta;
     const mail = h('input', { type: 'email', autocomplete: 'email', inputMode: 'email', placeholder: 'ornek@gmail.com' }), kod = h('input', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6 });
+    const ga = h('input', { type: 'email', autocomplete: 'off', placeholder: 'kasa@alanadin.com' }), gp = secretIn(), gs = h('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: false, value: 'localhost' });
+    const sender = s.gonderen ? h('p', { className: 'mut' }, `E-postalar ${s.gonderen} kutusundan gönderiliyor. `, btn('Kutuyu kaldır', () => step('gonderen', { adres: null }, 'Gönderen kutu kaldırıldı.'), 'bad'))
+      : h('details', { className: 'sender' }, h('summary', {}, 'Gönderen posta kutusu ekle', icon('chevron-right')), h('p', { className: 'mut' }, 'Kod gelmiyorsa gerekir. Plesk’te Kasa için ayrı bir posta kutusu aç, adresini ve parolasını yaz. Gmail parolanı yazma.'),
+        form([h('label', {}, 'Kutunun adresi', ga), h('label', {}, 'Kutunun parolası', withShow(gp)), h('label', {}, 'Posta sunucusu', gs)], 'Kutuyu kaydet', async () => { await api('gonderen', code, { adres: ga.value.trim(), parola: gp.value, sunucu: gs.value.trim().toLowerCase() }); toast('Kaydedildi. Şimdi kodu yeniden iste.'); await load(); }));
     const drop = () => btn('E-postayı kaldır', () => step('posta', { adres: null }, 'E-posta kaldırıldı.'), 'bad');
     box.replaceChildren(h('section', {}, h('h3', {}, 'Sunucudaki günlük yedek'), h('p', { className: 'mut' }, s.gunler.length ? 'Son 30 günün her biri için bir kopya durur. Yanlışlıkla sildiğin veya bozduğun kaydı o günden geri getir.' : 'İlk yedek, bir sonraki değişikliğinde kendiliğinden alınır.'),
         s.gunler.length > 0 && h('label', {}, 'Gün', sel), s.gunler.length > 0 && h('div', { className: 'row' }, btn('Bu günü aç', () => openDay(sel.value), 'main'))),
@@ -742,7 +747,7 @@ function serverCard() {
         !p ? form([h('label', {}, 'E-posta adresin', mail)], 'Kod gönder', async () => { await api('posta', code, { adres: mail.value.trim() }); toast('Kod gönderildi.'); await load(); })
           : p.onay ? h('div', { className: 'row' }, btn('Şimdi gönder', () => step('postala', { simdi: true }, 'Yedek e-postana gönderildi.'), 'main'), drop())
             : [form([h('label', {}, 'E-postana gelen kod', kod)], 'Onayla', async () => { await api('onay', code, { kod: kod.value.trim() }); await step('postala', { simdi: true }, 'Onaylandı, ilk yedek gönderildi.'); }), h('div', { className: 'row' }, drop())],
-        h('p', { className: 'how warn' }, 'E-posta tek başına kasayı açmaz. Ana parolan veya kâğıttaki kurtarma anahtarın yine gerekir, ikisini de kaybetme.')));
+        sender, h('p', { className: 'how warn' }, 'E-posta tek başına kasayı açmaz. Ana parolan veya kâğıttaki kurtarma anahtarın yine gerekir, ikisini de kaybetme.')));
   };
   box.append(h('p', { className: 'mut' }, 'Yükleniyor…')); load(); return box;
 }

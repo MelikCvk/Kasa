@@ -43,6 +43,10 @@ function serverCard() {
   const paintIt = s => {
     const sel = h('select', {}, s.gunler.map(g => h('option', { value: g }, gunAdi(g)))), p = s.posta;
     const mail = h('input', { type: 'email', autocomplete: 'email', inputMode: 'email', placeholder: 'ornek@gmail.com' }), kod = h('input', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6 });
+    const ga = h('input', { type: 'email', autocomplete: 'off', placeholder: 'kasa@alanadin.com' }), gp = secretIn(), gs = h('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: false, value: 'localhost' });
+    const sender = s.gonderen ? h('p', { className: 'mut' }, `E-postalar ${s.gonderen} kutusundan gönderiliyor. `, btn('Kutuyu kaldır', () => step('gonderen', { adres: null }, 'Gönderen kutu kaldırıldı.'), 'bad'))
+      : h('details', { className: 'sender' }, h('summary', {}, 'Gönderen posta kutusu ekle', icon('chevron-right')), h('p', { className: 'mut' }, 'Kod gelmiyorsa gerekir. Plesk’te Kasa için ayrı bir posta kutusu aç, adresini ve parolasını yaz. Gmail parolanı yazma.'),
+        form([h('label', {}, 'Kutunun adresi', ga), h('label', {}, 'Kutunun parolası', withShow(gp)), h('label', {}, 'Posta sunucusu', gs)], 'Kutuyu kaydet', async () => { await api('gonderen', code, { adres: ga.value.trim(), parola: gp.value, sunucu: gs.value.trim().toLowerCase() }); toast('Kaydedildi. Şimdi kodu yeniden iste.'); await load(); }));
     const drop = () => btn('E-postayı kaldır', () => step('posta', { adres: null }, 'E-posta kaldırıldı.'), 'bad');
     box.replaceChildren(h('section', {}, h('h3', {}, 'Sunucudaki günlük yedek'), h('p', { className: 'mut' }, s.gunler.length ? 'Son 30 günün her biri için bir kopya durur. Yanlışlıkla sildiğin veya bozduğun kaydı o günden geri getir.' : 'İlk yedek, bir sonraki değişikliğinde kendiliğinden alınır.'),
         s.gunler.length > 0 && h('label', {}, 'Gün', sel), s.gunler.length > 0 && h('div', { className: 'row' }, btn('Bu günü aç', () => openDay(sel.value), 'main'))),
@@ -51,7 +55,7 @@ function serverCard() {
         !p ? form([h('label', {}, 'E-posta adresin', mail)], 'Kod gönder', async () => { await api('posta', code, { adres: mail.value.trim() }); toast('Kod gönderildi.'); await load(); })
           : p.onay ? h('div', { className: 'row' }, btn('Şimdi gönder', () => step('postala', { simdi: true }, 'Yedek e-postana gönderildi.'), 'main'), drop())
             : [form([h('label', {}, 'E-postana gelen kod', kod)], 'Onayla', async () => { await api('onay', code, { kod: kod.value.trim() }); await step('postala', { simdi: true }, 'Onaylandı, ilk yedek gönderildi.'); }), h('div', { className: 'row' }, drop())],
-        h('p', { className: 'how warn' }, 'E-posta tek başına kasayı açmaz. Ana parolan veya kâğıttaki kurtarma anahtarın yine gerekir, ikisini de kaybetme.')));
+        sender, h('p', { className: 'how warn' }, 'E-posta tek başına kasayı açmaz. Ana parolan veya kâğıttaki kurtarma anahtarın yine gerekir, ikisini de kaybetme.')));
   };
   box.append(h('p', { className: 'mut' }, 'Yükleniyor…')); load(); return box;
 }
