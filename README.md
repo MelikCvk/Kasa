@@ -12,7 +12,7 @@ Veriler yalnızca cihazda, ana parolayla şifrelenmiş olarak durur. Eşitleme a
 ## Derleme ve test
     npm ci
     npm run build
-    node test.mjs && node test-telefon.mjs && node test-yeni.mjs && node test-depo.mjs && node test-mobil.mjs && node test-esitleme.mjs && node test-ozellik.mjs
+    node test.mjs && node test-telefon.mjs && node test-yeni.mjs && node test-depo.mjs && node test-mobil.mjs && node test-esitleme.mjs && node test-ozellik.mjs && node test-rapor.mjs
 
 Testler için Playwright ve Chromium gerekir.
 

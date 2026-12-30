@@ -14,10 +14,28 @@ async function api(is, code, body = {}) {
 }
 const byId = l => [...l].sort((a, b) => a.id < b.id ? -1 : 1), byKey = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1);
 const norm = d => JSON.stringify([byId(d.items), byId((d.trash || []).filter(x => left30(x.del))), byKey(d.gone), byKey(d.wiped)]);
+// Aynı kayıt iki yerde değiştiyse alanlarda en yeni hali kalır, ödeme ve giderler ise birleşir
+const keyOf = q => q.id || [q.d, q.n, q.t || ''].join('|');
+function joinItem(a, b) {
+  if (JSON.stringify(a) === JSON.stringify(b)) return a;
+  const [n, o] = a.at >= b.at ? [a, b] : [b, a]; if (n.type !== 'musteri') return n;
+  const rm = [...new Set([...(n.rm || []), ...(o.rm || [])])], x = structuredClone(n); let ch = rm.length > (n.rm || []).length, pays = false;
+  for (const k of ['pay', 'out']) {
+    if (k === 'pay' && !rawOwed(x)) for (const q of o.pay || []) // aynı ödeme iki cihazda da işlenmiş: bir kez say
+      if (q.id && !rm.includes(q.id) && !x.pay?.some(z => z.id === q.id) && x.pay?.some(z => z.id !== q.id && !(o.pay || []).some(w => w.id === z.id) && z.d === q.d && z.n === q.n && z.p === q.p && z.c === q.c)) { rm.push(q.id); ch = true; }
+    const mine = new Set((x[k] || []).map(keyOf)), add = (o[k] || []).filter(q => !mine.has(keyOf(q)) && !rm.includes(q.id)), cut = (x[k] || []).filter(q => q.id && rm.includes(q.id));
+    if (!add.length && !cut.length) continue; ch = true;
+    x[k] = [...(x[k] || []).filter(q => !cut.includes(q)), ...structuredClone(add)].sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : keyOf(p) < keyOf(q) ? -1 : 1);
+    if (k === 'pay') { pays = true; const old = q => q.p !== undefined && q.p !== cur(x) ? q.n : 0; x.debt = Math.max(0, r2((x.debt || 0) - add.reduce((s, q) => s + old(q), 0) + cut.reduce((s, q) => s + old(q), 0))); }
+  }
+  if (!ch) return n;
+  if (rm.length) x.rm = rm; if (pays) x.f.paid = rawOwed(x) ? 'Bekliyor' : 'Ödendi';
+  x.at = n.at + 1; return x;
+}
 function mergeData(d, r) { // aynı kaydın en yeni hali kalır, silinen geri gelmez
   const gone = { ...(d.gone || {}) }, all = new Map(d.items.map(i => [i.id, i]));
   for (const [id, at] of Object.entries(r.gone || {})) gone[id] = Math.max(at, gone[id] || 0);
-  for (const i of r.items) if (!all.has(i.id) || all.get(i.id).at < i.at) all.set(i.id, i);
+  for (const i of r.items) all.set(i.id, all.has(i.id) ? joinItem(all.get(i.id), i) : i);
   const dead = i => gone[i.id] >= i.at, wiped = { ...(d.wiped || {}) }, bin = new Map();
   for (const [id, at] of Object.entries(r.wiped || {})) wiped[id] = Math.max(at, wiped[id] || 0);
   d.items = [...all.values()].filter(i => !dead(i));
@@ -48,9 +66,10 @@ async function syncOnce() {
     }
     net.rev = r.rev; await busy.catch(() => {}); if (!S?.data.sync) return;
     const mine = norm(S.data), vault = S.vault;
-    if (mine === net.remote && vault.pw.ct === net.wrap) return;
-    try { net.rev = (await api('koy', code, { rev: net.rev, veri: JSON.stringify(vault) })).rev; net.remote = mine; net.wrap = vault.pw.ct; return; }
-    catch (e) { if (e.net !== 'eski') throw e; }
+    if (mine === net.remote && vault.pw.ct === net.wrap) return syncCal();
+    try { net.rev = (await api('koy', code, { rev: net.rev, veri: JSON.stringify(vault) })).rev; net.remote = mine; net.wrap = vault.pw.ct; }
+    catch (e) { if (e.net !== 'eski') throw e; continue; }
+    return syncCal();
   }
   throw Error('Eşitleme tamamlanamadı, birazdan yeniden denenecek.');
 }
@@ -96,7 +115,7 @@ async function stopSync() {
   if (!await ask('Eşitleme kapatılsın mı?', 'Sunucudaki şifreli kopya silinir. Bu cihazdaki kayıtların kalır, diğer cihazlar artık eşitlenmez.', 'Evet, kapat', true)) return;
   try {
     clearTimeout(netTimer); await netBusy;
-    try { await api('sil', S.data.sync.code); } catch (e) { if (!['kod', 'bos'].includes(e.net)) throw e; }
+    try { await api('sil', S.data.sync.code); calSent = null; } catch (e) { if (!['kod', 'bos'].includes(e.net)) throw e; }
     await commit(d => { delete d.sync; return d; }); netState = { t: 0, err: '', need: null }; go('ayar'); toast('Eşitleme kapatıldı.');
   } catch (e) { toast(e.message); }
 }

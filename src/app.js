@@ -1,7 +1,7 @@
 const LS = 'kasa.v1';
 const PERIOD = { 'Aylık': 1, '3 aylık': 3, '6 aylık': 6, 'Yıllık': 12, 'Tek seferlik': 0 };
 const T = {
-  musteri: ['Müşteri', [['who','Yetkili kişi'],['tel','Telefon'],['mail','E-posta'],['url','Web sitesi','url'],['pack','Paket / hizmet'],['start','Başlangıç tarihi','date'],['end','Bitiş tarihi','date'],['per','Ödeme dönemi',Object.keys(PERIOD)],['fee','Ücret (TL)','num'],['paid','Ödeme durumu',['Bekliyor','Ödendi']],['state','Müşteri durumu',['Aktif','Artık müşterim değil']],['admin','Yönetim paneli adresi','url'],['user','Panel kullanıcı adı'],['pass','Panel parolası','pw'],['host','Hosting / FTP bilgileri','area']]],
+  musteri: ['Müşteri', [['who','Yetkili kişi'],['tel','Telefon'],['mail','E-posta'],['url','Web sitesi','url'],['pack','Paket / hizmet'],['start','Başlangıç tarihi','date'],['end','Bitiş tarihi','date'],['per','Ödeme dönemi',Object.keys(PERIOD)],['fee','Ücret','num'],['kur','Para birimi',['TL','USD','EUR']],['paid','Ödeme durumu',['Bekliyor','Ödendi']],['state','Müşteri durumu',['Aktif','Artık müşterim değil']],['admin','Yönetim paneli adresi','url'],['user','Panel kullanıcı adı'],['pass','Panel parolası','pw'],['host','Hosting / FTP bilgileri','area']]],
   giris: ['Giriş / Site', [['url','Adres','url'],['user','Kullanıcı adı'],['pass','Parola','pw'],['codes','2FA kurtarma kodları','area']]],
   eposta: ['E-posta', [['user','E-posta adresi'],['pass','Parola','pw'],['app','Uygulama parolası','pw'],['rec','Kurtarma e-postası / telefon'],['imap','IMAP / SMTP sunucusu'],['codes','2FA kurtarma kodları','area']]],
   sosyal: ['Sosyal medya', [['url','Profil adresi','url'],['user','Kullanıcı adı'],['mail','Bağlı e-posta / telefon'],['pass','Parola','pw'],['codes','2FA kurtarma kodları','area']]],
@@ -34,7 +34,7 @@ function h(tag, props = {}, ...kids) {
 }
 const btn = (t, f, c = '') => h('button', { type: 'button', className: c, onclick: f }, t);
 let tt; function toast(m) { toastEl.textContent = m; toastEl.hidden = false; clearTimeout(tt); tt = setTimeout(() => toastEl.hidden = true, 4000); }
-const IC = { musteri: 'users', giris: 'globe', eposta: 'mail', sosyal: 'share-2', google: 'cloud', api: 'key-round', sunucu: 'server', db: 'database', hosting: 'link', kart: 'credit-card', banka: 'landmark', kripto: 'wallet', wifi: 'wifi', lisans: 'badge-check', kimlik: 'id-card', not: 'sticky-note', hepsi: 'vault', takip: 'house', ayar: 'settings', denetim: 'shield-check', cop: 'trash-2' };
+const IC = { musteri: 'users', giris: 'globe', eposta: 'mail', sosyal: 'share-2', google: 'cloud', api: 'key-round', sunucu: 'server', db: 'database', hosting: 'link', kart: 'credit-card', banka: 'landmark', kripto: 'wallet', wifi: 'wifi', lisans: 'badge-check', kimlik: 'id-card', not: 'sticky-note', hepsi: 'vault', takip: 'house', rapor: 'chart-column', ayar: 'settings', denetim: 'shield-check', cop: 'trash-2' };
 function svg(tag, attrs, ...kids) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; }
 const icon = n => svg('svg', { viewBox: '0 0 24 24', class: 'ic', 'aria-hidden': 'true' }, ...ICONS[n].map(([t, a]) => svg(t, a)));
 const ibtn = (label, ic, f, c = '') => h('button', { type: 'button', className: 'ib ' + c, 'aria-label': label, title: label, onclick: f }, icon(ic));
@@ -66,7 +66,7 @@ function withShow(i) {
 const ISO = /^\d{4}-\d\d-\d\d$/, today = () => new Date().toLocaleDateString('sv-SE');
 const days = d => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
 const trDate = d => ISO.test(d) ? d.split('-').reverse().join('.') : d;
-const tl = n => Number(n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' TL';
+const tl = (n, k = 'TL') => (Number(n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ' + k).trim();
 function addMonths(d, n) { // 31 Ocak + 1 ay = 28/29 Şubat
   const [y, m, g] = d.split('-').map(Number), lastDay = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
   return new Date(Date.UTC(y, m - 1 + n, Math.min(g, lastDay))).toISOString().slice(0, 10);
@@ -75,14 +75,18 @@ const endOf = i => { const d = i.f.end || i.f.exp; return d && ISO.test(d) && ['
 const left = i => { const n = days(endOf(i)); return n < 0 ? `${-n} gün önce bitti` : n === 0 ? 'bugün bitiyor' : `${n} gün kaldı`; };
 const left30 = t => Date.now() - t < 30 * 864e5; // çöp kutusu süresi
 const isOld = i => i.type === 'musteri' && i.f.state === 'Artık müşterim değil';
-// Borç: önceki dönemlerden kalan (debt) + bu dönemin ücretinden ödenmemiş kısım
-const cur = i => i.f.end || '';
-const owed = i => i.type !== 'musteri' || i.f.paid === 'Ödendi' ? 0 : Math.round(100 * ((i.debt || 0) + Math.max(0, (Number(i.f.fee) || 0) - (i.pay || []).filter(q => q.p === cur(i)).reduce((a, q) => a + q.n - (q.b || 0), 0)))) / 100;
+// Borç: önceki dönemlerden devreden (debt) + bu dönemin ücreti - bu dönemde alınan ödemeler
+const cur = i => i.f.end || '', r2 = n => Math.round(100 * n) / 100;
+const rawOwed = i => Math.max(0, r2((i.debt || 0) + (Number(i.f.fee) || 0) - (i.pay || []).filter(q => q.p === cur(i) && (q.c || 'TL') === kurOf(i)).reduce((a, q) => a + q.n - (q.b || 0), 0)));
+const owed = i => i.type !== 'musteri' || i.f.paid === 'Ödendi' ? 0 : rawOwed(i);
 function takePay(x, n) {
-  const b = Math.min(x.debt || 0, n); x.debt = Math.round(100 * ((x.debt || 0) - b)) / 100;
-  (x.pay ||= []).push({ d: today(), n, p: cur(x), ...(b && { b }) }); if (!owed(x)) x.f.paid = 'Ödendi';
+  (x.pay ||= []).push({ id: crypto.randomUUID(), d: today(), n, p: cur(x), c: kurOf(x) }); if (!owed(x)) x.f.paid = 'Ödendi';
 }
-const yearSum = (l, y = today().slice(0, 4)) => (l || []).filter(q => q.d.startsWith(y)).reduce((a, q) => a + q.n, 0);
+function dropPay(x, q) { // eski dönemin ödemesi silinirse tutarı borca döner
+  x.pay = x.pay.filter(z => z !== q); if (q.id) (x.rm ||= []).push(q.id);
+  if (q.p !== undefined && q.p !== cur(x)) x.debt = r2((x.debt || 0) + q.n); else if (q.b) x.debt = r2((x.debt || 0) + q.b);
+  x.f.paid = 'Bekliyor';
+}
 function due() {
   const e = S.data.items.filter(i => endOf(i) && !isOld(i)).sort((a, b) => endOf(a).localeCompare(endOf(b)));
   return { over: e.filter(i => days(endOf(i)) < 0), soon: e.filter(i => { const n = days(endOf(i)); return n >= 0 && n <= 30; }),
@@ -272,7 +276,7 @@ function setSub(on) {
 }
 function closeSub() {
   const up = S.up; S.up = null; if (up && S.sel && S.data.items.some(i => i.id === up)) return view(up);
-  S.sel = null; go(small.matches && ['denetim', 'cop'].includes(S.cat) ? 'ayar' : S.cat); }
+  S.sel = null; go(S.cat === 'rapor' ? 'takip' : small.matches && ['denetim', 'cop'].includes(S.cat) ? 'ayar' : S.cat); }
 const back = () => small.matches && history.state?.sub ? history.back() : closeSub();
 addEventListener('popstate', async () => {
   if (!S || !appEl?.isConnected || !appEl.classList.contains('sub')) return;
@@ -284,15 +288,15 @@ addEventListener('popstate', async () => {
   closeSub();
 });
 function go(cat) {
-  S.cat = cat; draw(); appEl.dataset.tab = cat === 'takip' ? 'takip' : ['ayar', 'denetim', 'cop'].includes(cat) ? 'ayar' : 'liste';
-  ({ ayar: settings, denetim: audit, cop: trash, takip: track, hepsi: track })[cat]?.() ?? (T[cat] && blank());
+  S.cat = cat; draw(); appEl.dataset.tab = cat === 'takip' || cat === 'rapor' ? 'takip' : ['ayar', 'denetim', 'cop'].includes(cat) ? 'ayar' : 'liste';
+  ({ ayar: settings, denetim: audit, cop: trash, rapor: report, takip: track, hepsi: track })[cat]?.() ?? (T[cat] && blank());
 }
 function draw() { drawNav(); drawList(); }
 function drawNav() {
   const items = S.data.items, u = due(), n = new Set([...u.over, ...u.soon, ...u.unpaid]).size, bin = (S.data.trash || []).filter(x => left30(x.del)).length;
   const b = (id, t, c, cur = S.cat === id) => h('button', { type: 'button', 'aria-current': String(cur), onclick: () => { S.sel = null; dirty = false; go(id); } }, icon(IC[id]), h('span', {}, t), c ? h('i', {}, c) : null);
   const count = k => items.filter(i => i.type === k).length;
-  navEl.replaceChildren(h('div', { className: 'brand' }, mark(), 'Kasa'), b('takip', 'Takip', n), b('hepsi', 'Tümü', items.length), ...Object.entries(T).map(([k, t]) => b(k, t[0], count(k))),
+  navEl.replaceChildren(h('div', { className: 'brand' }, mark(), 'Kasa'), b('takip', 'Takip', n), b('rapor', 'Rapor'), b('hepsi', 'Tümü', items.length), ...Object.entries(T).map(([k, t]) => b(k, t[0], count(k))),
     h('hr'), b('denetim', 'Güvenlik kontrolü'), b('cop', 'Çöp kutusu', bin), b('ayar', 'Ayarlar ve yedek'), tbtn('Kilitle', 'lock', lock));
   chipEl.replaceChildren(b('hepsi', 'Tümü', items.length), ...Object.entries(T).filter(([k]) => count(k) || S.cat === k).sort((x, y) => count(y[0]) - count(x[0])).map(([k, t]) => b(k, t[0], count(k))));
   tabEl.replaceChildren(b('takip', 'Takip', n), b('hepsi', 'Kayıtlar', 0, S.cat === 'hepsi' || !!T[S.cat]), tbtn('Yeni', 'plus', () => edit(null), 'add'), b('ayar', 'Ayarlar', 0));
@@ -338,13 +342,13 @@ function view(id, up = null) {
   const fld = (label, v, type) => {
     if (!v) return null;
     const plain = type === 'date' || type === 'num' || Array.isArray(type);
-    if (type === 'date') v = trDate(v); if (type === 'num') v = tl(v);
+    if (type === 'date') v = trDate(v); if (type === 'num') v = tl(v, '');
     const sec = type === 'pw' || type === 'area', val = h('div', { className: 'val' + (sec ? ' mono' : '') }, sec ? '••••••••••' : v);
     return h('div', { className: 'field' }, h('div', {}, h('div', { className: 'mut' }, label), val), sec && eye(on => { val.textContent = on ? v : '••••••••••'; }),
       type === 'url' && /^https?:\/\//i.test(v) && ibtn(`Aç: ${label}`, 'external-link', () => window.open(v, '_blank', 'noopener,noreferrer')), !plain && ibtn(`Kopyala: ${label}`, 'copy', () => copy(v)));
   };
   const own = !cust && S.data.items.find(x => x.id === i.cust);
-  const shown = cust ? ['end', 'per', 'fee', 'paid', 'state'] : [];
+  const shown = cust ? ['end', 'per', 'fee', 'kur', 'paid', 'state'] : [];
   const fields = [...T[i.type][1].filter(f => !shown.includes(f[0])).map(([k, l, t]) => fld(l, i.f[k], t)), ...i.x.map(x => fld(x.l, x.v, 'pw')), fld('Not', i.note, 'area')].filter(Boolean);
   pane(true, '', tbtn('Düzenle', 'pencil', () => edit(i), 'soft'),
     h('div', { className: 'who' }, face(i), h('div', {}, h('h2', {}, i.title), h('p', { className: 'mut' }, `${T[i.type][0]}, son değişiklik ${new Date(i.at).toLocaleDateString('tr-TR')}`), pill(i))),
@@ -354,7 +358,7 @@ function view(id, up = null) {
     h('div', { className: 'row end' },
       cust && (isOld(i) ? btn('Yeniden müşterim', () => patch(i.id, x => { x.f.state = 'Aktif'; }, 'Müşteri yeniden takipte.'))
         : btn('Artık müşterim değil', async () => {
-          if (await ask('Takipten çıkarılsın mı?', `"${i.title}" takip listesinden çıkar, bilgileri silinmez.` + (owed(i) ? ` Bekleyen ${tl(owed(i))} da toplamdan düşer.` : ''), 'Evet, çıkar'))
+          if (await ask('Takipten çıkarılsın mı?', `"${i.title}" takip listesinden çıkar, bilgileri silinmez.` + (owed(i) ? ` Bekleyen ${tl(owed(i), kurOf(i))} da toplamdan düşer.` : ''), 'Evet, çıkar'))
             patch(i.id, x => { x.f.state = 'Artık müşterim değil'; }, 'Takipten çıkarıldı.'); })),
       tbtn('Sil', 'trash-2', async () => {
         if (!await ask('Kayıt silinsin mi?', `"${i.title}" çöp kutusuna taşınır. 30 gün içinde geri alabilirsin.`, 'Evet, sil', true)) return;
@@ -381,8 +385,8 @@ function waNumber(t) {
 function waText(i) { // gönderecek bir şey yoksa null
   if (isOld(i)) return null;
   const e = endOf(i), n = e && days(e), fee = Number(i.f.fee) || 0, hi = `Merhaba${i.f.who ? ' ' + i.f.who : ''}, `;
-  if (e && n <= 30) return hi + `${i.title} üyeliğiniz ${trDate(e)} tarihinde ${n < 0 ? 'sona erdi' : 'sona eriyor'}.` + (fee ? ` Yenileme ücreti ${tl(fee)}.` : '') + ' Yenilemek ister misiniz?';
-  return owed(i) ? hi + `${i.title} için ${tl(owed(i))} tutarındaki ödemeniz bekleniyor. Teşekkürler.` : null;
+  if (e && n <= 30) return hi + `${i.title} üyeliğiniz ${trDate(e)} tarihinde ${n < 0 ? 'sona erdi' : 'sona eriyor'}.` + (fee ? ` Yenileme ücreti ${tl(fee, kurOf(i))}.` : '') + ' Yenilemek ister misiniz?';
+  return owed(i) ? hi + `${i.title} için ${tl(owed(i), kurOf(i))} tutarındaki ödemeniz bekleniyor. Teşekkürler.` : null;
 }
 function quick(i) {
   const tel = i.f.tel, t = waText(i), q = (label, text, ic, f) => h('button', { type: 'button', 'aria-label': label, onclick: f }, icon(ic), text), url = /^https?:\/\//i.test(i.f.url || '') && i.f.url;
@@ -425,51 +429,49 @@ function trash() {
       }, 'Tamamen silindi.'); }, 'bad')))));
 }
 function member(i) {
-  const m = PERIOD[i.f.per], e = endOf(i), next = m && e && addMonths(e, m), fee = Number(i.f.fee) || 0, owe = owed(i), start = m && e ? addMonths(e, -m) : i.f.start;
+  const y = today().slice(0, 4);
+  const m = PERIOD[i.f.per], e = endOf(i), next = m && e && addMonths(e, m), fee = Number(i.f.fee) || 0, owe = owed(i), k = kurOf(i), start = m && e ? addMonths(e, -m) : i.f.start;
   const used = e && ISO.test(start || '') && start < e ? Math.min(100, Math.max(0, 100 * -days(start) / (days(e) - days(start)))) : null;
   const fill = h('div'); if (used !== null) fill.style.width = used + '%';
   return h('section', { className: 'mem' },
-    h('div', { className: 'fee' }, h('b', {}, fee ? tl(fee) : 'Ücret girilmedi'), h('span', { className: 'mut' }, i.f.per || '')),
+    h('div', { className: 'fee' }, h('b', {}, fee ? tl(fee, k) : 'Ücret girilmedi'), h('span', { className: 'mut' }, i.f.per || '')),
     h('p', {}, e ? `Bitiş ${trDate(e)}, ${left(i)}` : 'Bitiş tarihi girilmedi'),
     used !== null && !isOld(i) && h('div', { className: 'meter' + (days(e) < 0 ? ' bad' : days(e) <= 30 ? ' warn' : ''), 'aria-hidden': 'true' }, fill),
-    owe > 0 && h('p', {}, owe !== fee ? `Kalan borç ${tl(owe)}` : 'Ödeme bekleniyor'),
+    owe > 0 && h('p', {}, owe !== fee ? `Kalan borç ${tl(owe, k)}` : 'Ödeme bekleniyor'),
     h('div', { className: 'row' },
-      owe > 0 && btn(`${tl(owe)} ödeme alındı`, () => patch(i.id, x => takePay(x, owed(x)), 'Ödeme işlendi.'), 'main'),
+      owe > 0 && btn(`${tl(owe, k)} ödeme alındı`, () => patch(i.id, x => takePay(x, owed(x)), 'Ödeme işlendi.'), 'main'),
       owe > 0 && btn('Kısmi ödeme', () => {
         const n = money();
-        askForm('Kısmi ödeme', [h('label', {}, 'Alınan tutar (TL)', n)], 'Ödemeyi işle', async () => {
-          const v = amount(n); if (v > owe) throw Error(`En fazla ${tl(owe)} girebilirsin.`);
+        askForm('Kısmi ödeme', [h('label', {}, `Alınan tutar (${k})`, n)], 'Ödemeyi işle', async () => {
+          const v = amount(n); if (v > owe) throw Error(`En fazla ${tl(owe, k)} girebilirsin.`);
           await patch(i.id, x => takePay(x, v), 'Ödeme işlendi.');
         });
       }, 'soft'),
       !isOld(i) && next && btn(`${trDate(next)} tarihine uzat`, () => patch(i.id, x => { x.debt = owed(x); x.f.end = next; x.f.paid = 'Bekliyor'; }, 'Süre uzatıldı, yeni dönemin ödemesi bekleniyor. Takvime yeni hatırlatma ekle.'), 'soft'),
       btn('Gider ekle', () => {
-        const t = h('input', { autocomplete: 'off', placeholder: 'Domain, hosting…' }), n = money();
-        askForm('Gider ekle', [h('label', {}, 'Gider adı', t), h('label', {}, 'Tutar (TL)', n)], 'Gideri kaydet', async () => {
-          const v = amount(n); await patch(i.id, x => { (x.out ||= []).push({ d: today(), t: t.value.trim() || 'Gider', n: v }); }, 'Gider kaydedildi.');
+        const t = h('input', { autocomplete: 'off', placeholder: 'Domain, hosting…' }), n = money(), c = h('select', {}, KUR.map(o => h('option', { value: o, selected: o === k }, o)));
+        askForm('Gider ekle', [h('label', {}, 'Gider adı', t), h('label', {}, 'Tutar', n), h('label', {}, 'Giderin para birimi', c)], 'Gideri kaydet', async () => {
+          const v = amount(n); await patch(i.id, x => { (x.out ||= []).push({ id: crypto.randomUUID(), c: c.value, d: today(), t: t.value.trim() || 'Gider', n: v }); }, 'Gider kaydedildi.');
         });
       }, 'soft')),
-    (i.pay || []).length + (i.out || []).length > 0 && h('p', { className: 'net' }, `Bu yıl: ${tl(yearSum(i.pay))} gelir, ${tl(yearSum(i.out))} gider, net ${tl(yearSum(i.pay) - yearSum(i.out))}`),
+    (i.pay || []).length + (i.out || []).length > 0 && h('p', { className: 'net' }, `Bu yıl: ${money2(sums(inYear(i.pay, y)))} gelir, ${money2(sums(inYear(i.out, y)))} gider, net ${money2(net2(inYear(i.pay, y), inYear(i.out, y)))}`),
     (i.pay || []).length > 0 && h('h3', {}, 'Alınan ödemeler'),
-    (i.pay || []).map((q, n) => h('div', { className: 'field' }, h('div', {}, `${trDate(q.d)}: ${tl(q.n)}`), ibtn('Ödemeyi kaldır', 'x', async () => {
-      if (await ask('Ödeme kaydı silinsin mi?', `${trDate(q.d)} tarihli ${tl(q.n)} silinir ve borca geri eklenir.`, 'Evet, sil', true)) patch(i.id, x => {
-        const [g] = x.pay.splice(n, 1), old = g.p !== undefined && g.p !== cur(x); // eski dönemin ödemesi borca döner
-        x.debt = Math.round(100 * ((x.f.paid === 'Ödendi' ? 0 : x.debt || 0) + (old ? g.n : g.b || 0))) / 100; x.f.paid = 'Bekliyor';
-      }, 'Ödeme kaydı silindi.'); }))).reverse(),
+    (i.pay || []).map((q, n) => h('div', { className: 'field' }, h('div', {}, `${trDate(q.d)}: ${tl(q.n, q.c)}`), ibtn('Ödemeyi kaldır', 'x', async () => {
+      if (await ask('Ödeme kaydı silinsin mi?', `${trDate(q.d)} tarihli ${tl(q.n, q.c)} silinir ve borca geri eklenir.`, 'Evet, sil', true)) patch(i.id, x => dropPay(x, x.pay[n]), 'Ödeme kaydı silindi.'); }))).reverse(),
     (i.out || []).length > 0 && h('h3', {}, 'Giderler'),
-    (i.out || []).map((q, n) => h('div', { className: 'field' }, h('div', {}, `${trDate(q.d)}: ${q.t}, ${tl(q.n)}`), ibtn('Gideri kaldır', 'x', async () => {
-      if (await ask('Gider silinsin mi?', `${q.t}, ${tl(q.n)}`, 'Evet, sil', true)) patch(i.id, x => { x.out.splice(n, 1); }, 'Gider silindi.'); }))).reverse());
+    (i.out || []).map((q, n) => h('div', { className: 'field' }, h('div', {}, `${trDate(q.d)}: ${q.t}, ${tl(q.n, q.c)}`), ibtn('Gideri kaldır', 'x', async () => {
+      if (await ask('Gider silinsin mi?', `${q.t}, ${tl(q.n, q.c)}`, 'Evet, sil', true)) patch(i.id, x => { const [g] = x.out.splice(n, 1); if (g.id) (x.rm ||= []).push(g.id); }, 'Gider silindi.'); }))).reverse());
 }
 const money = () => h('input', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' });
 const amount = i => { const v = Math.round(100 * Number(i.value)) / 100; if (!(v > 0)) throw Error('Geçerli bir tutar yaz.'); return v; };
 function track() {
-  const u = due(), y = today().slice(0, 4), got = yearSum(S.data.items.flatMap(i => i.pay || [])), spent = yearSum(S.data.items.flatMap(i => i.out || []));
+  const u = due(), y = today().slice(0, 4), got = inYear(S.data.items.flatMap(i => i.pay || []), y), spent = inYear(S.data.items.flatMap(i => i.out || []), y);
   const active = S.data.items.filter(i => i.type === 'musteri' && !isOld(i)).length;
   const sec = (t, l, f, end = () => null) => l.length > 0 && h('section', { className: 'rows' }, h('h3', {}, `${t} (${l.length})`), l.map(i => row(i, f(i), end(i))));
-  pane(false, 'Takip', null, h('div', { className: 'hero' }, h('span', {}, 'Bekleyen ödeme'), h('strong', {}, tl(u.unpaid.reduce((a, i) => a + owed(i), 0))),
-      h('div', {}, h('p', {}, h('b', {}, tl(got)), `${y} yılında alınan`), spent > 0 && h('p', {}, h('b', {}, tl(got - spent)), 'gider sonrası net'), h('p', {}, h('b', {}, active), 'aktif müşteri'))),
+  pane(false, 'Takip', null, h('div', { className: 'hero' }, h('span', {}, 'Bekleyen ödeme'), h('strong', {}, money2(sums(u.unpaid.map(i => [owed(i), kurOf(i)])))),
+      h('div', {}, h('p', {}, h('b', {}, money2(sums(got))), `${y} yılında alınan`), spent.length > 0 && h('p', {}, h('b', {}, money2(net2(got, spent))), 'gider sonrası net'), h('p', {}, h('b', {}, active), 'aktif müşteri')), active > 0 && tbtn('Aylık rapor', 'chart-column', () => go('rapor'))),
     small.matches && backupNote(),
-    sec('Süresi dolan', u.over, sub), sec('30 gün içinde dolacak', u.soon, sub), sec('Ödeme bekleyen', u.unpaid, i => i.f.pack || i.f.per || '', i => h('b', { className: 'sum' }, tl(owed(i)))),
+    sec('Süresi dolan', u.over, sub), sec('30 gün içinde dolacak', u.soon, sub), sec('Ödeme bekleyen', u.unpaid, i => i.f.pack || i.f.per || '', i => h('b', { className: 'sum' }, tl(owed(i), kurOf(i)))),
     !active ? h('div', { className: 'empty' }, icon('users'), h('b', {}, 'Henüz müşteri yok'), h('p', {}, 'Müşteri ekle, bitiş tarihini ve ödemesini buradan izle.'), h('div', { className: 'row' }, btn('Müşteri ekle', () => edit(null, 'musteri'), 'main')))
       : !u.over.length && !u.soon.length && !u.unpaid.length && h('div', { className: 'empty' }, icon('check'), h('b', {}, 'Bekleyen iş yok'), h('p', {}, '30 gün içinde biten üyelik veya bekleyen ödeme görünmüyor.')));
 }
@@ -488,7 +490,7 @@ function edit(item, want, cust = item?.cust || '') {
     if (t === 'area') return h('label', {}, l, area(vals[k] || '', on));
     if (Array.isArray(t)) { vals[k] ||= t[0]; return h('label', { className: 'half' }, l, h('select', { onchange: e => on(e.target.value) }, t.map(o => h('option', { value: o, selected: o === vals[k] }, o)))); }
     const i = (t === 'pw' ? secretIn : p => h('input', { autocomplete: 'off', ...p }))({ ...(t === 'date' && (!vals[k] || ISO.test(vals[k])) ? { type: 'date' } : t === 'num' ? { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' } : {}), value: vals[k] || '', oninput: () => on(i.value) });
-    if (t !== 'pw') return h('label', { className: t === 'date' && type === 'musteri' ? 'half' : '' }, l, i);
+    if (t !== 'pw') return h('label', { className: (t === 'date' || k === 'fee') && type === 'musteri' ? 'half' : '' }, l, i);
     const w = withShow(i);
     if (['pass', 'admin', 'phrase'].includes(k)) w.append(btn('Üret', () => { i.value = genPassword(20, true); on(i.value); w.eye.flip(true); dirty = true; }));
     return h('label', {}, l, w);
@@ -512,14 +514,13 @@ function edit(item, want, cust = item?.cust || '') {
       const it = { id: item?.id || crypto.randomUUID(), type, title: title.value.trim(), f, x, note: note.value, at: Date.now(), ...(type !== 'musteri' && own.value && { cust: own.value }) };
       const was = item && S.data.items.find(z => z.id === item.id); // eşitleme arada değiştirmiş olabilir
       if (was) {
-        for (const k of ['pay', 'out', 'debt']) if (was[k]) it[k] = structuredClone(was[k]);
+        for (const k of ['pay', 'out', 'debt', 'rm']) if (was[k]) it[k] = structuredClone(was[k]);
         for (const q of it.pay || []) if (q.p === cur(was)) q.p = cur(it); // tarih düzeltmesi ödemeyi düşürmesin
-        if (it.f.paid === 'Ödendi') delete it.debt;
         const gone = T[was.type][1].filter(([k, , t]) => ['pw', 'area'].includes(t) && was.f[k] && was.f[k] !== it.f[k] && !it.x.some(e => e.v === was.f[k])).map(([k, l]) => ({ l, v: was.f[k], d: today() }));
         const hist = [...(was.hist || []), ...gone].slice(-10); if (hist.length) it.hist = hist;
       }
       await commit(d => { const n = d.items.findIndex(z => z.id === it.id); n < 0 ? d.items.push(it) : d.items[n] = it; d.dirty++; return d; });
-      if (T[S.cat] && S.cat !== type) S.cat = type; if (['ayar', 'denetim', 'cop'].includes(S.cat)) S.cat = 'hepsi';
+      if (T[S.cat] && S.cat !== type) S.cat = type; if (['ayar', 'denetim', 'cop', 'rapor'].includes(S.cat)) S.cat = 'hepsi';
       draw(); view(it.id, !item && it.cust ? it.cust : null); toast('Kaydedildi.');
     });
   f0.classList.add('edit'); f0.addEventListener('input', () => { dirty = true; });
@@ -541,7 +542,7 @@ function settings() {
   const p = secretIn();
   const bt = S.data.backup ? `Son yedek: ${new Date(S.data.backup).toLocaleString('tr-TR')}.` : 'Henüz yedek almadın.';
   const link = (t, id) => h('button', { type: 'button', className: 'item', onclick: () => go(id) }, h('span', { className: 'face' }, icon(IC[id])), h('span', { className: 'txt' }, h('b', {}, t)), icon('chevron-right'));
-  pane(false, 'Ayarlar ve yedek', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')), syncCard(), bioCard(),
+  pane(false, 'Ayarlar ve yedek', null, h('section', { className: 'rows only-m' }, link('Güvenlik kontrolü', 'denetim'), link('Çöp kutusu', 'cop')), syncCard(), calCard(), bioCard(),
     h('section', {}, h('h3', {}, 'Şifreli yedek'), h('p', { className: 'mut' }, `${bt} Tarayıcı verilerini silersen kasa da silinir. Yedek dosyası şifrelidir, USB belleğe veya buluta koyabilirsin.`),
       h('div', { className: 'row' }, btn('Yedek indir', async () => {
         await busy.catch(() => {});
@@ -555,6 +556,8 @@ function settings() {
       }, 'main'), btn('Yedekten geri yükle', restore))),
     h('section', {}, h('h3', {}, 'Telefon ve bilgisayarı birleştir'), h('p', { className: 'mut' }, 'Diğer cihazda yedek al, dosyayı buraya getir ve seç. Aynı kaydın en yeni hali kalır, hiçbir kayıt tekrarlanmaz.'),
       h('div', { className: 'row' }, btn('Yedekle birleştir', merge))),
+    h('section', {}, h('h3', {}, 'Excel’den müşteri ekle'), h('p', { className: 'mut' }, 'Listende “Müşteri” başlıklı bir sütun olmalı. Aynı isimli müşteri ikinci kez eklenmez.'),
+      h('div', { className: 'row' }, btn('Excel veya CSV seç', importCustomers, 'main'), btn('Örnek liste indir', sample))),
     h('section', {}, h('h3', {}, 'Chrome veya Google parolalarını aktar'), h('p', { className: 'mut' }, 'Google Şifre Yöneticisi ayarlarından CSV indir ve burada seç. CSV şifresizdir, aktarınca dosyayı sil ve çöp kutusunu boşalt.'),
       h('div', { className: 'row' }, btn('CSV seç', importCsv))),
     h('section', {}, h('h3', {}, 'Otomatik kilit'), h('label', {}, 'Hareketsizlik süresi', m)),
@@ -567,11 +570,11 @@ function settings() {
         newPassword('Yeni ana parola', 'Bitirene kadar eski parola geçerli kalır.', 'Parolayı değiştir', d, h('div', { className: 'row' }, btn('Vazgeç', lock)));
       })));
 }
-function parseCsv(t) {
+function parseCsv(t, sep = ',') {
   const rows = []; let r = [], c = '', q = false; t = t.replace(/^\uFEFF/, '');
   for (let i = 0; i < t.length; i++) { const ch = t[i];
     if (q) { if (ch === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; }
-    else if (ch === '"') q = true; else if (ch === ',') { r.push(c); c = ''; }
+    else if (ch === '"') q = true; else if (ch === sep) { r.push(c); c = ''; }
     else if (ch === '\n') { r.push(c.replace(/\r$/, '')); rows.push(r); r = []; c = ''; } else c += ch; }
   if (c || r.length) { r.push(c.replace(/\r$/, '')); rows.push(r); } return rows;
 }
